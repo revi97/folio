@@ -52,6 +52,28 @@ jobs:
           </plist>
           EOF
           hdiutil create -volname "Folio" -srcfolder "$APP" -ov -format UDZO "Folio-macos-${{ matrix.arch_name }}.dmg"
+      - name: Sign and notarize macOS app/DMG (when Apple signing secrets are configured)
+        if: env.APPLE_CERTIFICATE_BASE64 != ''
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          echo "$APPLE_CERTIFICATE_BASE64" | base64 --decode > cert.p12
+          security create-keychain -p build build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p build build.keychain
+          security import cert.p12 -k build.keychain -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k build build.keychain
+          codesign --deep --force --options runtime --sign "$APPLE_SIGNING_IDENTITY" "target/Folio.app"
+          hdiutil create -volname "Folio" -srcfolder "target/Folio.app" -ov -format UDZO "Folio-macos-${{ matrix.arch_name }}.dmg"
+          codesign --force --sign "$APPLE_SIGNING_IDENTITY" "Folio-macos-${{ matrix.arch_name }}.dmg"
+          xcrun notarytool submit "Folio-macos-${{ matrix.arch_name }}.dmg" --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+          xcrun stapler staple "Folio-macos-${{ matrix.arch_name }}.dmg"
+          rm -f cert.p12
       - uses: actions/upload-artifact@v4
         with:
           name: Folio-macos-${{ matrix.arch_name }}
@@ -80,6 +102,19 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist-win | Out-Null
           Copy-Item "target\x86_64-pc-windows-msvc\release\folio.exe" "dist-win\folio.exe"
           Copy-Item "$env:MPV_LIB_DIR\libmpv-2.dll" "dist-win\libmpv-2.dll"
+      - name: Authenticode sign Windows binary (when Windows signing secrets are configured)
+        if: env.WINDOWS_CERTIFICATE_BASE64 != ''
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        shell: pwsh
+        run: |
+          [IO.File]::WriteAllBytes("win-cert.pfx", [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64))
+          signtool sign /f win-cert.pfx /p "$env:WINDOWS_CERTIFICATE_PASSWORD" /tr http://timestamp.digicert.com /td sha256 /fd sha256 "dist-win\folio.exe"
+          Remove-Item win-cert.pfx
+      - name: Package portable EXE bundle
+        shell: pwsh
+        run: |
           Compress-Archive -Path "dist-win\*" -DestinationPath "Folio-windows-x86_64-portable.zip"
       - uses: actions/upload-artifact@v4
         with:

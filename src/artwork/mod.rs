@@ -102,7 +102,7 @@ fn clean_search_query(raw: &str) -> String {
 
 fn http_agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(2))
         .user_agent("Folio/0.1 (local-media-player; keyless-artwork)")
         .build()
 }
@@ -217,36 +217,53 @@ fn find_local_sidecar(media_path: &Path) -> Option<PathBuf> {
     None
 }
 
-fn grab_video_frame(video_path: &Path, out_path: &Path) -> Option<PathBuf> {
-    let status = std::process::Command::new("ffmpeg")
-        .args([
-            "-y",
-            "-ss",
-            "00:00:05",
-            "-i",
-            &video_path.to_string_lossy(),
-            "-vframes",
-            "1",
-            "-vf",
-            "scale=480:-1",
-            "-f",
-            "image2",
-            &out_path.to_string_lossy(),
-        ])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .ok()?;
-    if status.success()
-        && out_path.is_file()
-        && std::fs::metadata(out_path)
-            .map(|m| m.len() > 0)
-            .unwrap_or(false)
-    {
-        Some(out_path.to_path_buf())
-    } else {
-        None
+fn find_ffmpeg() -> &'static str {
+    for candidate in [
+        "/opt/homebrew/bin/ffmpeg",
+        "/usr/local/bin/ffmpeg",
+        "ffmpeg",
+    ] {
+        if candidate == "ffmpeg" || Path::new(candidate).is_file() {
+            return candidate;
+        }
     }
+    "ffmpeg"
+}
+
+fn grab_video_frame(video_path: &Path, out_path: &Path) -> Option<PathBuf> {
+    let ffmpeg = find_ffmpeg();
+    for ts in ["00:00:02", "00:00:00"] {
+        let status = std::process::Command::new(ffmpeg)
+            .args([
+                "-y",
+                "-ss",
+                ts,
+                "-i",
+                &video_path.to_string_lossy(),
+                "-vframes",
+                "1",
+                "-vf",
+                "scale=480:-1",
+                "-c:v",
+                "mjpeg",
+                "-f",
+                "image2",
+                &out_path.to_string_lossy(),
+            ])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .ok()?;
+        if status.success()
+            && out_path.is_file()
+            && std::fs::metadata(out_path)
+                .map(|m| m.len() > 0)
+                .unwrap_or(false)
+        {
+            return Some(out_path.to_path_buf());
+        }
+    }
+    None
 }
 
 /// Fetch artwork for `title` from local sidecar, keyless online sources (if enabled),
@@ -357,4 +374,26 @@ fn load_texture(ctx: &egui::Context, path: &Path) -> Option<TextureHandle> {
         color_img,
         TextureOptions::LINEAR,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grabs_video_frame_for_local_course_when_online_misses() {
+        let dir = std::env::temp_dir().join("folio_art_frame_test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let out = dir.join("frame.img");
+        let sample = Path::new(
+            "/Users/revanth/Downloads/videos/[ WebToolTip.com ] Udemy - Music Production - Ableton Techno and Trance Mixing/~Get Your Files Here !/6. Lesson 5.mp4",
+        );
+        if sample.is_file() {
+            let res = grab_video_frame(sample, &out);
+            assert!(res.is_some(), "ffmpeg failed to grab frame");
+            assert!(out.is_file());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

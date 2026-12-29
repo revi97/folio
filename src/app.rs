@@ -151,7 +151,7 @@ impl FolioApp {
         );
 
         #[cfg(not(feature = "mock"))]
-        let (db, library, video_player, music_player, screen_state, scan_rx) = {
+        let (db, library, video_player, music_player, screen_state, scan_rx, artwork_rx) = {
             let db = crate::db::Database::open(&crate::db::default_db_path()).ok();
             let loaded = db.as_ref().and_then(|d| d.load_library().ok());
             let now_epoch = std::time::SystemTime::now()
@@ -163,7 +163,7 @@ impl FolioApp {
                 .map(|d| d.last_successful_scan_epoch())
                 .unwrap_or(0);
 
-            let (mut lib, needs_scan) = match loaded {
+            let (lib, needs_scan) = match loaded {
                 Some(l) if !l.folders.is_empty() => {
                     let stale = now_epoch.saturating_sub(last_scan) > 86_400;
                     (l, stale)
@@ -260,9 +260,23 @@ impl FolioApp {
 
             let mut mp = default_music_state();
             mp.queue_track_ids = lib.tracks.iter().map(|t| t.id).collect();
-            let _ = &mut lib;
+            let artwork_rx = if !needs_scan
+                && (!lib.shows.is_empty() || !lib.films.is_empty() || !lib.albums.is_empty())
+            {
+                spawn_artwork_worker(&cc.egui_ctx, &lib, true)
+            } else {
+                None
+            };
 
-            (db, lib, default_video_state(), mp, init_state, scan_rx)
+            (
+                db,
+                lib,
+                default_video_state(),
+                mp,
+                init_state,
+                scan_rx,
+                artwork_rx,
+            )
         };
 
         let screenshot_plan = cli.screenshot_dir.map(ScreenshotPlan::new);
@@ -338,7 +352,7 @@ impl FolioApp {
             #[cfg(not(feature = "mock"))]
             scan_rx,
             #[cfg(not(feature = "mock"))]
-            artwork_rx: None,
+            artwork_rx,
             #[cfg(not(feature = "mock"))]
             db,
         }
@@ -952,82 +966,8 @@ impl eframe::App for FolioApp {
                     self.scan_rx = None;
 
                     // Load any cached thumbnails immediately and fetch/extract missing ones in background
-                    let mut to_fetch = Vec::new();
-                    for show in &self.library.shows {
-                        if let Some(p) = crate::artwork::get_cached(
-                            crate::artwork::ArtworkKind::Video,
-                            &show.title,
-                        ) {
-                            crate::artwork::register_texture_from_path(ctx, &show.title, &p);
-                        } else {
-                            let first_ep_path = show
-                                .seasons
-                                .first()
-                                .and_then(|s| s.episodes.first())
-                                .map(|e| e.file_path.clone());
-                            to_fetch.push((
-                                crate::artwork::ArtworkKind::Video,
-                                show.title.clone(),
-                                None,
-                                first_ep_path,
-                            ));
-                        }
-                    }
-                    for film in &self.library.films {
-                        if let Some(p) = crate::artwork::get_cached(
-                            crate::artwork::ArtworkKind::Video,
-                            &film.title,
-                        ) {
-                            crate::artwork::register_texture_from_path(ctx, &film.title, &p);
-                        } else {
-                            to_fetch.push((
-                                crate::artwork::ArtworkKind::Video,
-                                film.title.clone(),
-                                None,
-                                Some(film.file_path.clone()),
-                            ));
-                        }
-                    }
-                    for album in &self.library.albums {
-                        if let Some(p) = crate::artwork::get_cached(
-                            crate::artwork::ArtworkKind::Music,
-                            &album.title,
-                        ) {
-                            crate::artwork::register_texture_from_path(ctx, &album.title, &p);
-                        } else {
-                            let first_track_path = album
-                                .track_ids
-                                .first()
-                                .and_then(|tid| self.library.tracks.iter().find(|t| t.id == *tid))
-                                .map(|t| t.file_path.clone());
-                            to_fetch.push((
-                                crate::artwork::ArtworkKind::Music,
-                                album.title.clone(),
-                                Some(album.artist.clone()),
-                                first_track_path,
-                            ));
-                        }
-                    }
-                    if !to_fetch.is_empty() {
-                        let allow_online = self.settings.download_artwork;
-                        let (art_tx, art_rx) = std::sync::mpsc::channel();
-                        let ctx_clone = ctx.clone();
-                        std::thread::spawn(move || {
-                            for (kind, title, artist, media_path) in to_fetch {
-                                if let Some(path) = crate::artwork::fetch_and_cache(
-                                    kind,
-                                    &title,
-                                    artist.as_deref(),
-                                    media_path.as_deref(),
-                                    allow_online,
-                                ) {
-                                    let _ = art_tx.send((title, path));
-                                    ctx_clone.request_repaint();
-                                }
-                            }
-                        });
-                        self.artwork_rx = Some(art_rx);
-                    }
+                    self.artwork_rx =
+                        spawn_artwork_worker(ctx, &self.library, self.settings.download_artwork);
                 }
                 Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                     self.scan_rx = None;
@@ -1370,6 +1310,85 @@ impl eframe::App for FolioApp {
         self.process_actions(ctx, actions);
         let _ = CornerRadius::ZERO;
     }
+}
+
+#[cfg(not(feature = "mock"))]
+fn spawn_artwork_worker(
+    ctx: &egui::Context,
+    library: &LibraryData,
+    allow_online: bool,
+) -> Option<std::sync::mpsc::Receiver<(String, PathBuf)>> {
+    let mut to_fetch = Vec::new();
+    for show in &library.shows {
+        if let Some(p) = crate::artwork::get_cached(crate::artwork::ArtworkKind::Video, &show.title)
+        {
+            crate::artwork::register_texture_from_path(ctx, &show.title, &p);
+        } else {
+            let first_ep_path = show
+                .seasons
+                .first()
+                .and_then(|s| s.episodes.first())
+                .map(|e| e.file_path.clone());
+            to_fetch.push((
+                crate::artwork::ArtworkKind::Video,
+                show.title.clone(),
+                None,
+                first_ep_path,
+            ));
+        }
+    }
+    for film in &library.films {
+        if let Some(p) = crate::artwork::get_cached(crate::artwork::ArtworkKind::Video, &film.title)
+        {
+            crate::artwork::register_texture_from_path(ctx, &film.title, &p);
+        } else {
+            to_fetch.push((
+                crate::artwork::ArtworkKind::Video,
+                film.title.clone(),
+                None,
+                Some(film.file_path.clone()),
+            ));
+        }
+    }
+    for album in &library.albums {
+        if let Some(p) =
+            crate::artwork::get_cached(crate::artwork::ArtworkKind::Music, &album.title)
+        {
+            crate::artwork::register_texture_from_path(ctx, &album.title, &p);
+        } else {
+            let first_track_path = album
+                .track_ids
+                .first()
+                .and_then(|tid| library.tracks.iter().find(|t| t.id == *tid))
+                .map(|t| t.file_path.clone());
+            to_fetch.push((
+                crate::artwork::ArtworkKind::Music,
+                album.title.clone(),
+                Some(album.artist.clone()),
+                first_track_path,
+            ));
+        }
+    }
+    if to_fetch.is_empty() {
+        return None;
+    }
+    let (art_tx, art_rx) = std::sync::mpsc::channel();
+    let ctx_clone = ctx.clone();
+    std::thread::spawn(move || {
+        for (kind, title, artist, media_path) in to_fetch {
+            if let Some(path) = crate::artwork::fetch_and_cache(
+                kind,
+                &title,
+                artist.as_deref(),
+                media_path.as_deref(),
+                allow_online,
+            ) {
+                let _ = art_tx.send((title, path));
+                ctx_clone.request_repaint();
+            }
+        }
+    });
+    Some(art_rx)
 }
 
 #[cfg(not(feature = "mock"))]
