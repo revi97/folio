@@ -43,7 +43,7 @@ No Tauri, web view, HTML, JavaScript or Node. libmpv and SQLite are C libraries,
 - Do not follow links that lead outside the chosen folders. Never modify, move or delete media files.
 - A disconnected drive marks items "offline"; it does not delete them or their history.
 - Video formats: mp4, mkv, mov, avi, webm, m4v, ts, wmv. Audio: mp3, flac, m4a, aac, ogg, opus, wav, aiff.
-- Grouping: detect `S01E02` patterns for shows and seasons, `Title (Year)` for films, tags for artists and albums.
+- Grouping: detect `S01E02` patterns or multi-video folders (grouping by the main folder name) for shows and seasons, `Title (Year)` for films, tags for artists and albums.
 - Artwork: optionally fetch video and music thumbnails from keyless public sources (such as TVmaze, Wikimedia Commons, Cover Art Archive, and CC0 or official publisher artwork whose terms allow this use), respecting each source's attribution and rate limits (no API keys; no TMDB). Downloads can be turned off in Settings. If there is no match or downloads are off, fall back to embedded art, then `poster.jpg`, `cover.jpg` or `folder.jpg`, then a video frame grab, then a generated typographic paper cover.
 - Metadata can be edited in the app and is stored in the database only.
 

@@ -123,27 +123,30 @@ pub fn media_card(ui: &mut Ui, t: &ThemeTokens, width: f32, spec: CardSpec<'_>) 
         painter.rect_filled(fill_rect, CornerRadius::same(2), t.accent);
     }
 
-    // Title + subtitle below artwork
+    // Title + subtitle below artwork (clipped to single line each so they never collide)
     let text_top = art_rect.bottom() + 8.0;
-    let title_galley = painter.layout(
+    let title_clip = Rect::from_min_size(Pos2::new(rect.left(), text_top), Vec2::new(width, 18.0));
+    let title_galley = painter.layout_no_wrap(
         spec.title.to_owned(),
         typography::body(13.5),
         if hovered { t.accent } else { t.text },
-        width,
     );
-    painter.galley(Pos2::new(rect.left(), text_top), title_galley, t.text);
+    painter
+        .with_clip_rect(title_clip)
+        .galley(title_clip.min, title_galley, t.text);
 
-    let sub_galley = painter.layout(
+    let sub_clip = Rect::from_min_size(
+        Pos2::new(rect.left(), text_top + 20.0),
+        Vec2::new(width, 16.0),
+    );
+    let sub_galley = painter.layout_no_wrap(
         spec.subtitle.to_owned(),
         typography::body(12.0),
         t.text_muted,
-        width,
     );
-    painter.galley(
-        Pos2::new(rect.left(), text_top + 20.0),
-        sub_galley,
-        t.text_muted,
-    );
+    painter
+        .with_clip_rect(sub_clip)
+        .galley(sub_clip.min, sub_galley, t.text_muted);
 
     response
 }

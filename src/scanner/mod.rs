@@ -123,6 +123,28 @@ fn parse_lrc_sidecar(audio_path: &Path) -> Vec<(u32, String)> {
     lines
 }
 
+fn clean_folder_title(raw: &str) -> String {
+    let mut s = raw.trim().to_owned();
+    if let Some(rest) = s.strip_prefix('[')
+        && let Some((_, after)) = rest.split_once(']')
+    {
+        s = after.trim().to_owned();
+    }
+    if s.is_empty() {
+        raw.trim().to_owned()
+    } else {
+        s
+    }
+}
+
+struct ScannedVideo {
+    file_path: String,
+    stem: String,
+    ext_label: String,
+    top_subfolder: Option<String>,
+    sub_index: usize,
+}
+
 /// Recursively scan all active folders (read-only, never following symlinks outside roots).
 pub fn scan_folders(folders: &mut [FolderEntry]) -> LibraryData {
     let mut films = Vec::new();
@@ -150,7 +172,11 @@ pub fn scan_folders(folders: &mut [FolderEntry]) -> LibraryData {
         };
 
         let mut count = 0usize;
+        let mut raw_videos: Vec<ScannedVideo> = Vec::new();
+        let mut subfolder_counts: BTreeMap<String, usize> = BTreeMap::new();
+
         for entry in WalkDir::new(&canonical_root)
+            .sort_by_file_name()
             .follow_links(false)
             .into_iter()
             .flatten()
@@ -174,7 +200,8 @@ pub fn scan_folders(folders: &mut [FolderEntry]) -> LibraryData {
                 let stem = path
                     .file_stem()
                     .and_then(|s| s.to_str())
-                    .unwrap_or("Untitled");
+                    .unwrap_or("Untitled")
+                    .to_owned();
                 let ext_label = path
                     .extension()
                     .and_then(|e| e.to_str())
@@ -182,47 +209,25 @@ pub fn scan_folders(folders: &mut [FolderEntry]) -> LibraryData {
                     .to_ascii_uppercase();
                 let file_path = path.to_string_lossy().into_owned();
 
-                if let Some((show_title, season_num, episode_num, ep_title)) =
-                    parse_episode_pattern(stem)
-                {
-                    let ep = Episode {
-                        id: next_ep_id,
-                        file_path,
-                        season_num,
-                        episode_num,
-                        title: ep_title,
-                        duration_mins: 45,
-                        watched: false,
-                        progress: None,
-                        synopsis: String::new(),
-                    };
-                    next_ep_id += 1;
-                    shows_map
-                        .entry(show_title)
-                        .or_default()
-                        .entry(season_num)
-                        .or_default()
-                        .push(ep);
-                } else {
-                    let (title, year) = parse_title_year(stem);
-                    let cover_color = color_for_title(&title);
-                    films.push(Film {
-                        id: next_film_id,
-                        file_path,
-                        title,
-                        year,
-                        director: folder.path.clone(),
-                        duration_mins: 0,
-                        resolution: ext_label,
-                        genre: "Local Video".to_owned(),
-                        synopsis: path.to_string_lossy().into_owned(),
-                        cover_color,
-                        progress: None,
-                        liked: false,
-                        offline: false,
-                    });
-                    next_film_id += 1;
+                let rel = canonical_file.strip_prefix(&canonical_root).ok();
+                let top_subfolder = rel.and_then(|r| {
+                    let mut comps = r.components();
+                    let first = comps.next()?;
+                    comps.next()?;
+                    Some(first.as_os_str().to_string_lossy().into_owned())
+                });
+
+                if let Some(ref sub) = top_subfolder {
+                    *subfolder_counts.entry(sub.clone()).or_insert(0) += 1;
                 }
+
+                raw_videos.push(ScannedVideo {
+                    file_path,
+                    stem,
+                    ext_label,
+                    top_subfolder,
+                    sub_index: count,
+                });
             } else if allow_audio && has_ext(path, AUDIO_EXTS) {
                 count += 1;
                 let file_path = path.to_string_lossy().into_owned();
@@ -310,6 +315,75 @@ pub fn scan_folders(folders: &mut [FolderEntry]) -> LibraryData {
             }
         }
 
+        // Classify videos: multi-video subfolders or S01E02 files -> Shows (by main folder name);
+        // standalone single videos -> Films (clean metadata, no raw paths).
+        for vid in raw_videos {
+            if let Some((show_title, season_num, episode_num, ep_title)) =
+                parse_episode_pattern(&vid.stem)
+            {
+                let ep = Episode {
+                    id: next_ep_id,
+                    file_path: vid.file_path,
+                    season_num,
+                    episode_num,
+                    title: ep_title,
+                    duration_mins: 45,
+                    watched: false,
+                    progress: None,
+                    synopsis: String::new(),
+                };
+                next_ep_id += 1;
+                shows_map
+                    .entry(show_title)
+                    .or_default()
+                    .entry(season_num)
+                    .or_default()
+                    .push(ep);
+            } else if let Some(ref sub) = vid.top_subfolder
+                && subfolder_counts.get(sub).copied().unwrap_or(0) > 1
+            {
+                let show_title = clean_folder_title(sub);
+                let ep_num = (vid.sub_index.min(u16::MAX as usize)) as u16;
+                let ep = Episode {
+                    id: next_ep_id,
+                    file_path: vid.file_path,
+                    season_num: 1,
+                    episode_num: ep_num,
+                    title: vid.stem.replace(['.', '_'], " "),
+                    duration_mins: 0,
+                    watched: false,
+                    progress: None,
+                    synopsis: String::new(),
+                };
+                next_ep_id += 1;
+                shows_map
+                    .entry(show_title)
+                    .or_default()
+                    .entry(1)
+                    .or_default()
+                    .push(ep);
+            } else {
+                let (title, year) = parse_title_year(&vid.stem);
+                let cover_color = color_for_title(&title);
+                films.push(Film {
+                    id: next_film_id,
+                    file_path: vid.file_path,
+                    title,
+                    year,
+                    director: "Local Film".to_owned(),
+                    duration_mins: 0,
+                    resolution: vid.ext_label,
+                    genre: "Film".to_owned(),
+                    synopsis: String::new(),
+                    cover_color,
+                    progress: None,
+                    liked: false,
+                    offline: false,
+                });
+                next_film_id += 1;
+            }
+        }
+
         folder.item_count = count;
         folder.last_scan = "Just now".to_owned();
     }
@@ -390,5 +464,35 @@ mod tests {
         assert_eq!(lib.films.len(), 1);
         assert_eq!(lib.films[0].title, "Lesson");
         assert_eq!(lib.films[0].year, 2024);
+    }
+
+    #[test]
+    fn groups_multi_video_subfolder_into_one_show() {
+        let base = std::env::temp_dir().join("folio_scan_series_folder_test");
+        let nested = base
+            .join("[ Example ] Game Physics Course")
+            .join("Module 1");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&nested).expect("create nested dir");
+        std::fs::write(nested.join("1. Intro.mp4"), b"dummy1").expect("write ep1");
+        std::fs::write(nested.join("2. Vectors.mp4"), b"dummy2").expect("write ep2");
+
+        let mut folders = vec![FolderEntry {
+            path: base.to_string_lossy().into_owned(),
+            kind: FolderKind::Video,
+            excluded: false,
+            item_count: 0,
+            last_scan: "Never".to_owned(),
+            offline: false,
+        }];
+
+        let lib = scan_folders(&mut folders);
+        let _ = std::fs::remove_dir_all(&base);
+
+        assert_eq!(folders[0].item_count, 2);
+        assert!(lib.films.is_empty());
+        assert_eq!(lib.shows.len(), 1);
+        assert_eq!(lib.shows[0].title, "Game Physics Course");
+        assert_eq!(lib.shows[0].seasons[0].episodes.len(), 2);
     }
 }

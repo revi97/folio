@@ -145,40 +145,73 @@ pub fn render_home(
 
     ui.add_space(22.0);
 
-    // Shelf 2: Recently Added Films
-    if shelf_header(ui, t, "Recently Added Films", Some("See all")) {
-        actions.push(UiAction::Navigate(Screen::Films));
-    }
-    horizontal_shelf(ui, "shelf_recent_films", |ui| {
-        for film in &lib.films {
-            let sub = format!("{} • {}", film.director, film.year);
-            let badge = if film.offline {
-                Some("OFFLINE")
-            } else {
-                Some(film.resolution.as_str())
-            };
-            let resp = media_card(
-                ui,
-                t,
-                148.0,
-                CardSpec {
-                    title: &film.title,
-                    subtitle: &sub,
-                    badge,
-                    cover_color: film.cover_color,
-                    progress: film.progress,
-                    liked: film.liked,
-                    offline: film.offline,
-                    aspect: CardAspect::Poster,
-                },
-            );
-            if resp.clicked() {
-                actions.push(UiAction::OpenDetail(DetailTarget::Film(film.id)));
-            }
+    // Shelf 2: Shows & Series
+    if !lib.shows.is_empty() {
+        if shelf_header(ui, t, "Shows & Series", Some("All Shows")) {
+            actions.push(UiAction::Navigate(Screen::Shows));
         }
-    });
+        horizontal_shelf(ui, "shelf_shows", |ui| {
+            for show in &lib.shows {
+                let total_eps: usize = show.seasons.iter().map(|s| s.episodes.len()).sum();
+                let sub = format!("{} seasons • {} episodes", show.seasons.len(), total_eps);
+                let resp = media_card(
+                    ui,
+                    t,
+                    148.0,
+                    CardSpec {
+                        title: &show.title,
+                        subtitle: &sub,
+                        badge: Some(&show.genre),
+                        cover_color: show.cover_color,
+                        progress: None,
+                        liked: show.liked,
+                        offline: false,
+                        aspect: CardAspect::Poster,
+                    },
+                );
+                if resp.clicked() {
+                    actions.push(UiAction::OpenDetail(DetailTarget::Show(show.id)));
+                }
+            }
+        });
+        ui.add_space(22.0);
+    }
 
-    ui.add_space(22.0);
+    // Shelf 3: Recently Added Films
+    if !lib.films.is_empty() {
+        if shelf_header(ui, t, "Recently Added Films", Some("See all")) {
+            actions.push(UiAction::Navigate(Screen::Films));
+        }
+        horizontal_shelf(ui, "shelf_recent_films", |ui| {
+            for film in &lib.films {
+                let sub = format!("{} • {}", film.director, film.year);
+                let badge = if film.offline {
+                    Some("OFFLINE")
+                } else {
+                    Some(film.resolution.as_str())
+                };
+                let resp = media_card(
+                    ui,
+                    t,
+                    148.0,
+                    CardSpec {
+                        title: &film.title,
+                        subtitle: &sub,
+                        badge,
+                        cover_color: film.cover_color,
+                        progress: film.progress,
+                        liked: film.liked,
+                        offline: film.offline,
+                        aspect: CardAspect::Poster,
+                    },
+                );
+                if resp.clicked() {
+                    actions.push(UiAction::OpenDetail(DetailTarget::Film(film.id)));
+                }
+            }
+        });
+        ui.add_space(22.0);
+    }
 
     // Shelf 3: Jump Back In — Music
     if shelf_header(ui, t, "Jump Back In — Music", Some("Open Music")) {
