@@ -3,9 +3,58 @@ use egui::{CornerRadius, RichText, Stroke, Ui};
 use crate::design::cards::{CardAspect, CardSpec, media_card, paint_typographic_cover};
 use crate::design::states::{ScreenState, render_state_card};
 use crate::design::typography;
-use crate::model::{LibraryData, Playlist};
+use crate::model::{LibraryData, Playlist, PlaylistEntry};
 use crate::theme::ThemeTokens;
 use crate::ui::{DetailTarget, Screen, UiAction};
+
+pub fn parse_m3u(contents: &str) -> Vec<PlaylistEntry> {
+    let mut items = Vec::new();
+    let mut pending_title: Option<String> = None;
+    for line in contents.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed == "#EXTM3U" {
+            continue;
+        }
+        if let Some(info) = trimmed.strip_prefix("#EXTINF:") {
+            let title = info
+                .split_once(',')
+                .map(|(_, t)| t.trim().to_owned())
+                .unwrap_or_else(|| info.to_owned());
+            pending_title = Some(title);
+        } else if !trimmed.starts_with('#') {
+            let path = std::path::Path::new(trimmed);
+            let fallback = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("Untitled")
+                .to_owned();
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            let is_video = matches!(
+                ext.as_str(),
+                "mp4" | "mkv" | "mov" | "avi" | "webm" | "m4v" | "ts" | "wmv"
+            );
+            items.push(PlaylistEntry {
+                title: pending_title.take().unwrap_or(fallback),
+                subtitle: trimmed.to_owned(),
+                duration_label: String::new(),
+                is_video,
+            });
+        }
+    }
+    items
+}
+
+pub fn format_m3u(playlist: &Playlist) -> String {
+    let mut out = String::from("#EXTM3U\n");
+    for item in &playlist.items {
+        out.push_str(&format!("#EXTINF:-1,{}\n{}\n", item.title, item.subtitle));
+    }
+    out
+}
 
 pub fn render_playlists(
     ui: &mut Ui,
@@ -35,8 +84,33 @@ pub fn render_playlists(
                     .corner_radius(CornerRadius::same(8)),
                 )
                 .clicked()
+                && let Some(path) = rfd::FileDialog::new()
+                    .add_filter("M3U Playlist", &["m3u", "m3u8"])
+                    .pick_file()
             {
-                *status_note = Some("M3U import dialog will open in Phase 3.".to_owned());
+                match std::fs::read_to_string(&path) {
+                    Ok(content) => {
+                        let items = parse_m3u(&content);
+                        let name = path
+                            .file_stem()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("Imported Playlist")
+                            .to_owned();
+                        let next_id = lib.playlists.iter().map(|p| p.id).max().unwrap_or(400) + 1;
+                        let count = items.len();
+                        lib.playlists.push(Playlist {
+                            id: next_id,
+                            name: name.clone(),
+                            description: format!("Imported from {}", path.display()),
+                            cover_color: t.accent,
+                            items,
+                        });
+                        *status_note = Some(format!("Imported '{name}' ({count} items)."));
+                    }
+                    Err(e) => {
+                        *status_note = Some(format!("Failed to read M3U: {e}"));
+                    }
+                }
             }
         });
     });
@@ -189,8 +263,18 @@ pub fn render_playlist_detail(
                     .corner_radius(CornerRadius::same(8)),
                 )
                 .clicked()
+                && let Some(path) = rfd::FileDialog::new()
+                    .set_file_name(format!("{}.m3u", playlist.name))
+                    .save_file()
             {
-                *status_note = Some(format!("Exported '{}.m3u' (mock preview).", playlist.name));
+                match std::fs::write(&path, format_m3u(playlist)) {
+                    Ok(()) => {
+                        *status_note = Some(format!("Exported '{}'.", path.display()));
+                    }
+                    Err(e) => {
+                        *status_note = Some(format!("Export failed: {e}"));
+                    }
+                }
             }
         });
     });
@@ -244,5 +328,31 @@ pub fn render_playlist_detail(
     }
     if let Some((a, b)) = swap_indices {
         playlist.items.swap(a, b);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn m3u_roundtrip_works() {
+        let pl = Playlist {
+            id: 1,
+            name: "Mix".to_owned(),
+            description: String::new(),
+            cover_color: egui::Color32::BLACK,
+            items: vec![PlaylistEntry {
+                title: "Blue in Green".to_owned(),
+                subtitle: "/music/blue.flac".to_owned(),
+                duration_label: "5:27".to_owned(),
+                is_video: false,
+            }],
+        };
+        let m3u = format_m3u(&pl);
+        let parsed = parse_m3u(&m3u);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].title, "Blue in Green");
+        assert_eq!(parsed[0].subtitle, "/music/blue.flac");
     }
 }

@@ -1047,14 +1047,33 @@ impl eframe::App for FolioApp {
                                 self.screen_state,
                                 &mut actions,
                             ),
-                            Screen::Search => crate::ui::search::render_search(
-                                ui,
-                                &tokens,
-                                &self.library,
-                                self.screen_state,
-                                &mut self.search_query,
-                                &mut actions,
-                            ),
+                            Screen::Search => {
+                                #[cfg(not(feature = "mock"))]
+                                let fts_set: Option<
+                                    std::collections::HashSet<String>,
+                                > = if !self.search_query.trim().is_empty() {
+                                    self.db
+                                        .as_ref()
+                                        .and_then(|d| d.search_fts(&self.search_query).ok())
+                                        .map(|v| v.into_iter().collect())
+                                } else {
+                                    None
+                                };
+                                #[cfg(feature = "mock")]
+                                let fts_set: Option<
+                                    std::collections::HashSet<String>,
+                                > = None;
+
+                                crate::ui::search::render_search(
+                                    ui,
+                                    &tokens,
+                                    &self.library,
+                                    self.screen_state,
+                                    &mut self.search_query,
+                                    fts_set.as_ref(),
+                                    &mut actions,
+                                );
+                            }
                             Screen::Settings => crate::ui::settings::render_settings(
                                 ui,
                                 &tokens,

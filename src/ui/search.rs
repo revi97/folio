@@ -13,6 +13,7 @@ pub fn render_search(
     lib: &LibraryData,
     screen_state: ScreenState,
     query: &mut String,
+    fts_matches: Option<&std::collections::HashSet<String>>,
     actions: &mut Vec<UiAction>,
 ) {
     ui.label(
@@ -53,6 +54,11 @@ pub fn render_search(
         .films
         .iter()
         .filter(|f| {
+            if let Some(hits) = fts_matches
+                && !q.is_empty()
+            {
+                return hits.contains(&f.file_path);
+            }
             q.is_empty()
                 || f.title.to_lowercase().contains(&q)
                 || f.director.to_lowercase().contains(&q)
@@ -72,6 +78,11 @@ pub fn render_search(
         .tracks
         .iter()
         .filter(|tr| {
+            if let Some(hits) = fts_matches
+                && !q.is_empty()
+            {
+                return hits.contains(&tr.file_path);
+            }
             q.is_empty()
                 || tr.title.to_lowercase().contains(&q)
                 || tr.artist.to_lowercase().contains(&q)
