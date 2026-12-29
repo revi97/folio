@@ -14,10 +14,20 @@ use crate::ui::music::MusicTab;
 use crate::ui::settings::SettingsState;
 use crate::ui::{DetailTarget, Screen, UiAction};
 
+const SIDEBAR_OPEN_KEY: &str = "folio.sidebar_open";
+
+#[derive(Debug, Clone)]
+struct ScreenshotStep {
+    theme: ThemeId,
+    screen: Screen,
+    sidebar_open: bool,
+    filename: String,
+}
+
 #[derive(Debug, Clone)]
 struct ScreenshotPlan {
     dir: PathBuf,
-    steps: Vec<(ThemeId, Screen)>,
+    steps: Vec<ScreenshotStep>,
     index: usize,
     wait_frames: u8,
     requested: bool,
@@ -40,8 +50,19 @@ impl ScreenshotPlan {
         let mut steps = Vec::new();
         for theme in [ThemeId::Paper, ThemeId::Ink] {
             for screen in screens {
-                steps.push((theme, screen));
+                steps.push(ScreenshotStep {
+                    theme,
+                    screen,
+                    sidebar_open: true,
+                    filename: format!("{}_{}.png", theme.slug(), screen.slug()),
+                });
             }
+            steps.push(ScreenshotStep {
+                theme,
+                screen: Screen::Home,
+                sidebar_open: false,
+                filename: format!("{}_home_sidebar_closed.png", theme.slug()),
+            });
         }
         Self {
             dir,
@@ -55,6 +76,7 @@ impl ScreenshotPlan {
 
 pub struct FolioApp {
     theme_mode: ThemeMode,
+    sidebar_open: bool,
     active_screen: Screen,
     detail: Option<DetailTarget>,
     screen_state: ScreenState,
@@ -102,9 +124,14 @@ impl FolioApp {
         );
 
         let screenshot_plan = screenshot_dir.map(ScreenshotPlan::new);
+        let sidebar_open = cc
+            .storage
+            .and_then(|s| eframe::get_value::<bool>(s, SIDEBAR_OPEN_KEY))
+            .unwrap_or(true);
 
         Self {
             theme_mode: ThemeMode::default(),
+            sidebar_open,
             active_screen: Screen::Home,
             detail: None,
             screen_state,
@@ -130,6 +157,9 @@ impl FolioApp {
             return;
         }
         ctx.input(|i| {
+            if i.modifiers.command && i.key_pressed(Key::B) {
+                self.sidebar_open = !self.sidebar_open;
+            }
             if i.key_pressed(Key::Escape) {
                 if self.detail.is_some() {
                     self.detail = None;
@@ -265,6 +295,9 @@ impl FolioApp {
                         }
                     }
                 }
+                UiAction::ToggleSidebar => {
+                    self.sidebar_open = !self.sidebar_open;
+                }
                 UiAction::ScanNow => {}
             }
         }
@@ -279,9 +312,10 @@ impl FolioApp {
             return;
         }
 
-        let (theme_id, screen) = plan.steps[plan.index];
-        self.theme_mode = ThemeMode::Fixed(theme_id);
-        self.active_screen = screen;
+        let step = plan.steps[plan.index].clone();
+        self.theme_mode = ThemeMode::Fixed(step.theme);
+        self.active_screen = step.screen;
+        self.sidebar_open = step.sidebar_open;
         self.detail = None;
 
         if plan.wait_frames > 0 {
@@ -309,8 +343,7 @@ impl FolioApp {
 
         if let Some(img) = captured {
             let _ = std::fs::create_dir_all(&plan.dir);
-            let filename = format!("{}_{}.png", theme_id.slug(), screen.slug());
-            let out_path = plan.dir.join(filename);
+            let out_path = plan.dir.join(&step.filename);
             let rgba: Vec<u8> = img
                 .pixels
                 .iter()
@@ -332,6 +365,10 @@ impl FolioApp {
 }
 
 impl eframe::App for FolioApp {
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::set_value(storage, SIDEBAR_OPEN_KEY, &self.sidebar_open);
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.step_screenshots(ctx);
 
@@ -347,8 +384,8 @@ impl eframe::App for FolioApp {
         let is_video_player = self.active_screen == Screen::VideoPlayer;
         let show_music_bar = !is_video_player && self.active_screen != Screen::MusicPlayer;
 
-        // Left sidebar (hidden during full-bleed video playback)
-        if !is_video_player {
+        // Left sidebar (hidden during full-bleed video playback or when collapsed)
+        if !is_video_player && self.sidebar_open {
             egui::SidePanel::left("folio_sidebar")
                 .exact_width(214.0)
                 .resizable(false)
@@ -415,6 +452,27 @@ impl eframe::App for FolioApp {
                         &mut actions,
                     );
                     return;
+                }
+
+                if !self.sidebar_open {
+                    ui.horizontal(|ui| {
+                        let reopen_btn = egui::Button::new(
+                            egui::RichText::new("◧  Show Sidebar")
+                                .font(crate::design::typography::body(12.5))
+                                .color(tokens.text),
+                        )
+                        .fill(tokens.card)
+                        .stroke(Stroke::new(1.0_f32, tokens.rule))
+                        .corner_radius(CornerRadius::same(8));
+                        if ui
+                            .add(reopen_btn)
+                            .on_hover_text("Show sidebar (Cmd+B / Ctrl+B)")
+                            .clicked()
+                        {
+                            actions.push(UiAction::ToggleSidebar);
+                        }
+                    });
+                    ui.add_space(10.0);
                 }
 
                 egui::ScrollArea::vertical()

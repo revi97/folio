@@ -13,7 +13,7 @@ Read `AGENTS.md` (rules) and `status.md` (progress) before doing anything.
 - Multiple themes, Paper by default
 - Installers for Windows and macOS
 
-**Out of scope:** streaming, network shares, casting, accounts, telemetry, online metadata, disc playback, transcoding. The app makes no network requests.
+**Out of scope:** streaming, network shares, casting, accounts, telemetry, disc playback, transcoding. The app has no telemetry or analytics; the only optional network activity is keyless artwork fetching (which can be turned off).
 
 **Reference:** https://github.com/videolan/vlc is a reference for expected playback behaviour only. Do not copy its code or artwork.
 
@@ -44,7 +44,7 @@ No Tauri, web view, HTML, JavaScript or Node. libmpv and SQLite are C libraries,
 - A disconnected drive marks items "offline"; it does not delete them or their history.
 - Video formats: mp4, mkv, mov, avi, webm, m4v, ts, wmv. Audio: mp3, flac, m4a, aac, ogg, opus, wav, aiff.
 - Grouping: detect `S01E02` patterns for shows and seasons, `Title (Year)` for films, tags for artists and albums.
-- Artwork: embedded art, then `poster.jpg`, `cover.jpg` or `folder.jpg`, then a video frame grab, then a generated typographic paper cover.
+- Artwork: optionally fetch video and music thumbnails from keyless public sources (such as TVmaze, Wikimedia Commons, Cover Art Archive, and CC0 or official publisher artwork whose terms allow this use), respecting each source's attribution and rate limits (no API keys; no TMDB). Downloads can be turned off in Settings. If there is no match or downloads are off, fall back to embedded art, then `poster.jpg`, `cover.jpg` or `folder.jpg`, then a video frame grab, then a generated typographic paper cover.
 - Metadata can be edited in the app and is stored in the database only.
 
 ## 4. Screens and navigation
@@ -118,7 +118,7 @@ Targets are measured on release builds. Report the hardware used.
 | Corrupt, zero-byte, huge, Unicode and very long paths | Skipped or shown as errors, no crash |
 | Unplug a drive during scan and playback | Clear message, data kept |
 | Kill the app during a scan | Database intact on restart |
-| Monitor network traffic | No outbound requests |
+| Monitor network traffic | No telemetry; zero outbound requests when artwork downloads are off |
 
 Save results to `docs/STRESS_REPORT.md`. If a test cannot be run on this machine, mark it "not run" with the reason. Never mark it passed.
 

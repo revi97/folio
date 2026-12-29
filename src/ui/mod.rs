@@ -88,5 +88,6 @@ pub enum UiAction {
     ToggleLikeAlbum(u64),
     ToggleLikeTrack(u64),
     ToggleEpisodeWatched { show_id: u64, episode_id: u64 },
+    ToggleSidebar,
     ScanNow,
 }

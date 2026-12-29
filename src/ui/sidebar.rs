@@ -13,7 +13,7 @@ pub fn render_sidebar(
 ) {
     ui.add_space(16.0);
 
-    // Folio wordmark
+    // Folio wordmark + collapse button
     ui.horizontal(|ui| {
         ui.add_space(6.0);
         ui.label(
@@ -27,6 +27,23 @@ pub fn render_sidebar(
                 .color(t.accent)
                 .strong(),
         );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let toggle = egui::Button::new(
+                RichText::new("◧")
+                    .font(typography::body(14.0))
+                    .color(t.text_muted),
+            )
+            .fill(egui::Color32::TRANSPARENT)
+            .stroke(Stroke::new(1.0_f32, t.rule))
+            .corner_radius(CornerRadius::same(6));
+            if ui
+                .add(toggle)
+                .on_hover_text("Hide sidebar (Cmd+B / Ctrl+B)")
+                .clicked()
+            {
+                actions.push(UiAction::ToggleSidebar);
+            }
+        });
     });
     ui.add_space(4.0);
     ui.separator();

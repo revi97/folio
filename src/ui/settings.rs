@@ -8,6 +8,7 @@ use crate::ui::UiAction;
 
 pub struct SettingsState {
     pub daily_scan: bool,
+    pub download_artwork: bool,
     pub reduced_motion: bool,
     pub hw_decode_default: bool,
     pub last_scan_note: String,
@@ -19,6 +20,7 @@ impl Default for SettingsState {
     fn default() -> Self {
         Self {
             daily_scan: true,
+            download_artwork: true,
             reduced_motion: false,
             hw_decode_default: true,
             last_scan_note: "Last scan: Today, 09:16 (no changes pending)".to_owned(),
@@ -248,6 +250,16 @@ pub fn render_settings(
                 &mut settings.hw_decode_default,
                 "Hardware video decoding by default",
             );
+            ui.add_space(6.0);
+            ui.checkbox(
+                &mut settings.download_artwork,
+                "Download artwork from keyless sources (TVmaze, Wikimedia Commons, Cover Art Archive)",
+            );
+            ui.label(
+                RichText::new("No API keys required. Attribution and rate limits respected; falls back to embedded art, sidecar files, or a video frame.")
+                    .font(typography::body(12.0))
+                    .color(t.text_muted),
+            );
         });
 
     ui.add_space(16.0);
@@ -308,6 +320,7 @@ pub fn render_settings(
             );
             ui.add_space(6.0);
             for (key, desc) in [
+                ("Cmd+B / Ctrl+B", "Toggle sidebar"),
                 ("Space", "Play / Pause"),
                 ("Left / Right", "Seek -10s / +10s"),
                 ("Up / Down", "Volume +5% / -5%"),

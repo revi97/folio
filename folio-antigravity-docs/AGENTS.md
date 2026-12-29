@@ -22,7 +22,7 @@ Update `status.md` when you start a task, finish a task, hit a blocker, make a d
 ## Safety
 - Read media files only. Never modify or delete them.
 - Scan only folders the user added.
-- No network requests or telemetry in the app.
+- No telemetry or analytics in the app. Network requests are only allowed for optional, toggleable keyless artwork fetching (TVmaze, Wikimedia Commons, Cover Art Archive, CC0/permitted publisher art) with attribution and rate limits; zero outbound requests when artwork downloads are turned off.
 - Test with generated or sample media, not the user's personal library, unless asked.
 
 ## Honesty
