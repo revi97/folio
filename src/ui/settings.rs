@@ -77,7 +77,7 @@ pub fn render_settings(
                 });
             });
             ui.label(
-                RichText::new("Folio reads only the folders you add. Media files are never modified or deleted.")
+                RichText::new("Folio recursively scans the folders you add and all subfolders inside them. Media files are never modified or deleted.")
                     .font(typography::body(12.5))
                     .color(t.text_muted),
             );

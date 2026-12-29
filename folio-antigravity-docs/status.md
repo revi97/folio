@@ -22,6 +22,7 @@
 | 2026-12-29 | Bundle Fraunces and Inter variable TTFs via `include_bytes!` | Zero runtime filesystem/network dependencies |
 | 2026-12-29 | Allow optional keyless artwork fetching (TVmaze, Wikimedia Commons, Cover Art Archive, CC0/permitted publisher art); drop TMDB | User requirement: zero API keys, toggleable off |
 | 2026-12-29 | Persist sidebar open/closed state via `eframe` storage (`Cmd+B` / `Ctrl+B` + toggle/reopen buttons) | User requirement |
+| 2026-12-29 | Added folders recursively scan all subfolders (reference sample path: `/Users/revanth/Downloads/videos` for Phase 3) | User requirement |
 
 ## Test and build results
 - `cargo fmt --check`: passed (2026-12-29)

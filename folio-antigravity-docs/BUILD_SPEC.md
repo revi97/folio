@@ -37,7 +37,7 @@ No Tauri, web view, HTML, JavaScript or Node. libmpv and SQLite are C libraries,
 
 ## 3. Library and scanning
 - First run: ask the user to add folders. Never pre-select or scan anything else.
-- Each folder is marked Video, Music or Mixed. It can be removed, excluded from, or rescanned.
+- Each folder is marked Video, Music or Mixed, and recursively scans all subfolders inside it. It can be removed, excluded from, or rescanned.
 - Scan once a day: on launch if the last successful scan is over 24 hours old, and on a timer while the app stays open. A "Scan now" button is always available. No background service when the app is closed.
 - Scans are incremental (path, size, modified time), cancellable, low priority and never block the UI.
 - Do not follow links that lead outside the chosen folders. Never modify, move or delete media files.
