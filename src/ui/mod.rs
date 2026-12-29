@@ -102,4 +102,5 @@ pub enum UiAction {
     SetVideoSpeed(f32),
     FrameStep,
     SetMuted(bool),
+    ToggleMusicMiniWindow,
 }

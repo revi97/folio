@@ -122,6 +122,7 @@ pub struct FolioApp {
     search_query: String,
     settings: SettingsState,
     last_applied_theme: Option<(ThemeId, bool)>,
+    saved_window_size: Option<egui::Vec2>,
     screenshot_plan: Option<ScreenshotPlan>,
     proof_screenshot: Option<ProofScreenshotPlan>,
     #[cfg(not(feature = "mock"))]
@@ -319,6 +320,7 @@ impl FolioApp {
             search_query: String::new(),
             settings: SettingsState::default(),
             last_applied_theme: None,
+            saved_window_size: None,
             screenshot_plan,
             proof_screenshot,
             #[cfg(not(feature = "mock"))]
@@ -510,8 +512,36 @@ impl FolioApp {
         for action in actions {
             match action {
                 UiAction::Navigate(screen) => {
+                    if self.music_player.mini_player && screen != Screen::MusicPlayer {
+                        self.music_player.mini_player = false;
+                        let restore = self
+                            .saved_window_size
+                            .take()
+                            .unwrap_or_else(|| egui::vec2(1240.0, 800.0));
+                        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(restore));
+                    }
                     self.active_screen = screen;
                     self.detail = None;
+                }
+                UiAction::ToggleMusicMiniWindow => {
+                    self.music_player.mini_player = !self.music_player.mini_player;
+                    if self.music_player.mini_player {
+                        if self.saved_window_size.is_none() {
+                            self.saved_window_size =
+                                ctx.input(|i| i.viewport().inner_rect.map(|r| r.size()));
+                        }
+                        self.active_screen = Screen::MusicPlayer;
+                        self.detail = None;
+                        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(
+                            420.0, 260.0,
+                        )));
+                    } else {
+                        let restore = self
+                            .saved_window_size
+                            .take()
+                            .unwrap_or_else(|| egui::vec2(1240.0, 800.0));
+                        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(restore));
+                    }
                 }
                 UiAction::OpenDetail(target) => {
                     self.detail = Some(target);
@@ -1124,10 +1154,13 @@ impl eframe::App for FolioApp {
 
         self.handle_shortcuts(ctx);
         let mut actions = Vec::new();
-        let show_music_bar = !is_video_player && self.active_screen != Screen::MusicPlayer;
+        let is_mini_music =
+            self.active_screen == Screen::MusicPlayer && self.music_player.mini_player;
+        let show_music_bar =
+            !is_video_player && !is_mini_music && self.active_screen != Screen::MusicPlayer;
 
-        // VLC-style top menu bar (visible outside full-screen video playback)
-        if !is_video_player {
+        // VLC-style top menu bar (visible outside full-screen video playback and mini music window)
+        if !is_video_player && !is_mini_music {
             egui::TopBottomPanel::top("folio_top_menu_bar")
                 .exact_height(28.0)
                 .frame(
@@ -1148,8 +1181,8 @@ impl eframe::App for FolioApp {
                 });
         }
 
-        // Left sidebar (hidden during full-bleed video playback or when collapsed)
-        if !is_video_player && self.sidebar_open {
+        // Left sidebar (hidden during full-bleed video playback, mini music window, or when collapsed)
+        if !is_video_player && !is_mini_music && self.sidebar_open {
             egui::SidePanel::left("folio_sidebar")
                 .exact_width(214.0)
                 .resizable(false)
@@ -1198,6 +1231,8 @@ impl eframe::App for FolioApp {
                     .fill(tokens.bg)
                     .inner_margin(if is_video_player {
                         Margin::ZERO
+                    } else if is_mini_music {
+                        Margin::symmetric(14, 12)
                     } else {
                         Margin::symmetric(28, 22)
                     }),
@@ -1217,6 +1252,19 @@ impl eframe::App for FolioApp {
                         self.mpv.as_ref(),
                         #[cfg(not(feature = "mock"))]
                         self.mpv_error.as_deref(),
+                        &mut actions,
+                    );
+                    return;
+                }
+
+                if is_mini_music {
+                    crate::ui::music_player::render_music_mini_window(
+                        ui,
+                        &tokens,
+                        &self.library,
+                        &mut self.music_player,
+                        #[cfg(not(feature = "mock"))]
+                        self.audio_mpv.as_ref(),
                         &mut actions,
                     );
                     return;

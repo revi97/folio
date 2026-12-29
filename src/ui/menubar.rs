@@ -119,6 +119,10 @@ pub fn render_menu_bar(
                     actions.push(UiAction::Navigate(Screen::MusicPlayer));
                     ui.close_menu();
                 }
+                if ui.button("Mini Player Window").clicked() {
+                    actions.push(UiAction::ToggleMusicMiniWindow);
+                    ui.close_menu();
+                }
             },
         );
 
