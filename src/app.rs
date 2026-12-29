@@ -543,7 +543,7 @@ impl eframe::App for FolioApp {
                 egui::Frame::NONE
                     .fill(tokens.bg)
                     .inner_margin(if is_video_player {
-                        Margin::same(10)
+                        Margin::ZERO
                     } else {
                         Margin::symmetric(28, 22)
                     }),

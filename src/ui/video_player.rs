@@ -1,4 +1,4 @@
-use egui::{Align2, Color32, CornerRadius, Pos2, Rect, RichText, Stroke, Ui};
+use egui::{Align, Align2, Color32, CornerRadius, Layout, Pos2, Rect, RichText, Stroke, Ui};
 
 use crate::design::typography;
 use crate::model::{AbLoopState, VideoPlayerState, format_duration_secs};
@@ -19,8 +19,8 @@ pub fn render_video_player(
     let painter = ui.painter();
 
     // Full-bleed cinema stage
-    let stage_bg = Color32::from_rgb(12, 13, 16);
-    painter.rect_filled(available, CornerRadius::same(10), stage_bg);
+    let stage_bg = Color32::from_rgb(10, 11, 14);
+    painter.rect_filled(available, CornerRadius::ZERO, stage_bg);
 
     #[cfg(not(feature = "mock"))]
     {
@@ -53,54 +53,44 @@ pub fn render_video_player(
                 t.error,
             );
         }
-        let _ = (Pos2::ZERO, Rect::NOTHING);
+        let _ = Pos2::ZERO;
     }
 
     #[cfg(feature = "mock")]
     {
-        // Subtle widescreen frame simulation (16:9 / 1.66:1)
-        let aspect_w = (available.width() * 0.92).min(available.height() * 1.66);
+        let aspect_w = (available.width() * 0.94).min(available.height() * 1.66);
         let aspect_h = aspect_w / 1.66;
         let video_rect = Rect::from_center_size(available.center(), egui::vec2(aspect_w, aspect_h));
         painter.rect_filled(
             video_rect,
             CornerRadius::same(4),
-            Color32::from_rgb(24, 20, 18),
+            Color32::from_rgb(22, 19, 17),
         );
         painter.rect_stroke(
             video_rect,
             CornerRadius::same(4),
-            Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 28)),
+            Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 24)),
             egui::StrokeKind::Inside,
         );
 
-        // Mock cinema frame content + subtitle preview
         painter.text(
-            video_rect.center() - egui::vec2(0.0, 18.0),
+            video_rect.center() - egui::vec2(0.0, 14.0),
             Align2::CENTER_CENTER,
             &vp.title,
             typography::display(28.0),
             Color32::from_rgba_unmultiplied(244, 239, 230, 210),
         );
         painter.text(
-            video_rect.center() + egui::vec2(0.0, 14.0),
+            video_rect.center() + egui::vec2(0.0, 16.0),
             Align2::CENTER_CENTER,
-            format!(
-                "Mock Video Surface ({}) • {}",
-                vp.aspect_ratio,
-                if vp.hw_decode {
-                    "HW Decode"
-                } else {
-                    "SW Decode"
-                }
-            ),
+            &vp.subtitle,
             typography::body(13.0),
             Color32::from_rgba_unmultiplied(232, 227, 216, 140),
         );
 
         if vp.subtitle_tracks[vp.subtitle_track] != "Off" {
             let sub_y = if vp.show_controls {
-                video_rect.bottom() - 156.0
+                video_rect.bottom() - 136.0
             } else {
                 video_rect.bottom() - 36.0
             };
@@ -114,106 +104,123 @@ pub fn render_video_player(
         }
     }
 
-    // Top HUD bar
-    let top_bar = Rect::from_min_size(
-        available.min + egui::vec2(16.0, 14.0),
-        egui::vec2(available.width() - 32.0, 40.0),
+    let hud_bg = Color32::from_rgba_unmultiplied(15, 16, 20, 210);
+    let hud_border = Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 28));
+    let ghost_fill = Color32::from_rgba_unmultiplied(255, 255, 255, 18);
+    let hud_muted = Color32::from_rgb(188, 184, 176);
+
+    // Minimal top bar with translucent scrim so text is readable over any video
+    let top_rect = Rect::from_min_size(
+        available.min + egui::vec2(20.0, 16.0),
+        egui::vec2((available.width() - 40.0).max(200.0), 42.0),
     );
-    ui.scope_builder(egui::UiBuilder::new().max_rect(top_bar), |ui| {
-        ui.horizontal(|ui| {
-            if ui
-                .add(
-                    egui::Button::new(
-                        RichText::new("← Back to Library")
-                            .font(typography::body(13.0))
-                            .color(Color32::WHITE),
-                    )
-                    .fill(Color32::from_rgba_unmultiplied(20, 20, 24, 200))
-                    .corner_radius(CornerRadius::same(8)),
-                )
-                .clicked()
-            {
-                actions.push(UiAction::Navigate(Screen::Home));
-            }
-            ui.add_space(12.0);
-            ui.vertical(|ui| {
-                ui.label(
-                    RichText::new(&vp.title)
-                        .font(typography::display(16.0))
-                        .color(Color32::WHITE),
-                );
-                ui.label(
-                    RichText::new(&vp.subtitle)
-                        .font(typography::body(11.5))
-                        .color(Color32::from_rgb(195, 190, 182)),
-                );
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let hud_label = if vp.show_controls {
-                    "Hide HUD"
-                } else {
-                    "Show HUD"
-                };
-                if ui
-                    .add(
-                        egui::Button::new(
-                            RichText::new(hud_label)
-                                .font(typography::body(12.0))
-                                .color(Color32::WHITE),
+    ui.scope_builder(egui::UiBuilder::new().max_rect(top_rect), |ui| {
+        egui::Frame::NONE
+            .fill(hud_bg)
+            .stroke(hud_border)
+            .corner_radius(CornerRadius::same(10))
+            .inner_margin(egui::Margin::symmetric(12, 7))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new("← Back")
+                                    .font(typography::body(12.5))
+                                    .color(Color32::WHITE),
+                            )
+                            .fill(ghost_fill)
+                            .stroke(Stroke::NONE)
+                            .corner_radius(CornerRadius::same(6)),
                         )
-                        .fill(Color32::from_rgba_unmultiplied(20, 20, 24, 200))
-                        .corner_radius(CornerRadius::same(6)),
-                    )
-                    .clicked()
-                {
-                    vp.show_controls = !vp.show_controls;
-                }
-                if vp.pip {
+                        .clicked()
+                    {
+                        actions.push(UiAction::Navigate(Screen::Home));
+                    }
+
+                    ui.add_space(8.0);
                     ui.label(
-                        RichText::new("PiP Active")
-                            .font(typography::body(12.0))
-                            .color(t.accent),
+                        RichText::new(&vp.title)
+                            .font(typography::display(15.5))
+                            .color(Color32::WHITE),
                     );
-                }
+
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let hud_label = if vp.show_controls {
+                            "Hide HUD"
+                        } else {
+                            "Show HUD"
+                        };
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new(hud_label)
+                                        .font(typography::body(12.0))
+                                        .color(hud_muted),
+                                )
+                                .fill(ghost_fill)
+                                .stroke(Stroke::NONE)
+                                .corner_radius(CornerRadius::same(6)),
+                            )
+                            .clicked()
+                        {
+                            vp.show_controls = !vp.show_controls;
+                        }
+                        if vp.pip {
+                            ui.label(
+                                RichText::new("PiP")
+                                    .font(typography::body(11.5))
+                                    .color(t.accent),
+                            );
+                        }
+                    });
+                });
             });
-        });
     });
 
     if !vp.show_controls {
         return;
     }
 
-    // Bottom overlay controls
-    let ctrl_height = 128.0;
-    let ctrl_rect = Rect::from_min_size(
-        Pos2::new(
-            available.left() + 16.0,
-            available.bottom() - ctrl_height - 14.0,
-        ),
-        egui::vec2(available.width() - 32.0, ctrl_height),
+    // Minimal, centered floating bottom control bar
+    let bar_width = (available.width() - 48.0).clamp(320.0, 780.0);
+    let bar_height = 88.0;
+    let bar_left = available.center().x - bar_width * 0.5;
+    let bar_rect = Rect::from_min_size(
+        Pos2::new(bar_left, available.bottom() - bar_height - 18.0),
+        egui::vec2(bar_width, bar_height),
     );
 
-    ui.scope_builder(egui::UiBuilder::new().max_rect(ctrl_rect), |ui| {
+    ui.scope_builder(egui::UiBuilder::new().max_rect(bar_rect), |ui| {
+        let mut visuals = egui::Visuals::dark();
+        visuals.widgets.inactive.bg_fill = ghost_fill;
+        visuals.widgets.inactive.weak_bg_fill = ghost_fill;
+        visuals.widgets.inactive.bg_stroke = Stroke::NONE;
+        visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
+        visuals.widgets.hovered.bg_fill = Color32::from_rgba_unmultiplied(255, 255, 255, 38);
+        visuals.widgets.hovered.weak_bg_fill = Color32::from_rgba_unmultiplied(255, 255, 255, 38);
+        visuals.widgets.hovered.bg_stroke = Stroke::NONE;
+        visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
+        ui.style_mut().visuals = visuals;
         egui::Frame::NONE
-            .fill(Color32::from_rgba_unmultiplied(18, 19, 23, 228))
-            .stroke(Stroke::new(
-                1.0_f32,
-                Color32::from_rgba_unmultiplied(255, 255, 255, 34),
-            ))
+            .fill(hud_bg)
+            .stroke(hud_border)
             .corner_radius(CornerRadius::same(12))
             .inner_margin(egui::Margin::symmetric(18, 12))
             .show(ui, |ui| {
-                // Seek bar with chapter markers
+                // Row 1: aligned timeline + timestamps
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new(format_duration_secs(vp.position_secs))
-                            .font(typography::mono(12.0))
+                            .font(typography::mono(11.5))
                             .color(Color32::WHITE),
                     );
                     let mut pos = vp.position_secs as f32;
-                    ui.spacing_mut().slider_width = (ui.available_width() - 78.0).max(120.0);
-                    let slider = egui::Slider::new(&mut pos, 0.0..=(vp.duration_secs as f32))
-                        .show_value(false);
+                    let slider_w = (ui.available_width() - 56.0).max(120.0);
+                    ui.spacing_mut().slider_width = slider_w;
+                    let slider =
+                        egui::Slider::new(&mut pos, 0.0..=(vp.duration_secs.max(1) as f32))
+                            .show_value(false);
                     let resp = ui.add(slider);
                     if resp.changed() {
                         vp.position_secs = pos.round() as u32;
@@ -222,32 +229,29 @@ pub fn render_video_player(
                             player.seek_absolute(f64::from(pos));
                         }
                     }
-                    if resp.hovered() {
-                        resp.on_hover_text(format!(
-                            "Preview @ {}",
-                            format_duration_secs(vp.position_secs)
-                        ));
-                    }
                     ui.label(
                         RichText::new(format_duration_secs(vp.duration_secs))
-                            .font(typography::mono(12.0))
-                            .color(Color32::from_rgb(190, 185, 178)),
+                            .font(typography::mono(11.5))
+                            .color(hud_muted),
                     );
                 });
 
                 ui.add_space(6.0);
-                // Main transport & track controls
-                ui.horizontal_wrapped(|ui| {
-                    let play_label = if vp.playing { "⏸ Pause" } else { "▶ Play" };
+
+                // Row 2: minimal transport on left, compact selectors + overflow on right
+                ui.horizontal(|ui| {
+                    let play_label = if vp.playing { "⏸" } else { "▶" };
                     if ui
                         .add(
                             egui::Button::new(
                                 RichText::new(play_label)
-                                    .font(typography::body(13.0))
+                                    .font(typography::body(14.0))
                                     .color(t.on_accent),
                             )
                             .fill(t.accent)
-                            .corner_radius(CornerRadius::same(6)),
+                            .stroke(Stroke::NONE)
+                            .corner_radius(CornerRadius::same(16))
+                            .min_size(egui::vec2(34.0, 28.0)),
                         )
                         .clicked()
                     {
@@ -258,94 +262,149 @@ pub fn render_video_player(
                         }
                     }
 
-                    if ui.button("⏮ -10s").clicked() {
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new("-10s")
+                                    .font(typography::body(12.0))
+                                    .color(Color32::WHITE),
+                            )
+                            .fill(ghost_fill)
+                            .stroke(Stroke::NONE)
+                            .corner_radius(CornerRadius::same(6)),
+                        )
+                        .clicked()
+                    {
                         vp.position_secs = vp.position_secs.saturating_sub(10);
                         #[cfg(not(feature = "mock"))]
                         if let Some(player) = mpv {
                             player.seek_absolute(f64::from(vp.position_secs));
                         }
                     }
-                    if ui.button("+10s ⏭").clicked() {
+
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new("+10s")
+                                    .font(typography::body(12.0))
+                                    .color(Color32::WHITE),
+                            )
+                            .fill(ghost_fill)
+                            .stroke(Stroke::NONE)
+                            .corner_radius(CornerRadius::same(6)),
+                        )
+                        .clicked()
+                    {
                         vp.position_secs = (vp.position_secs + 10).min(vp.duration_secs);
                         #[cfg(not(feature = "mock"))]
                         if let Some(player) = mpv {
                             player.seek_absolute(f64::from(vp.position_secs));
                         }
                     }
-                    if ui.button("Frame +1").clicked() {
-                        vp.playing = false;
-                        vp.frame_step_count += 1;
-                        vp.last_action_note =
-                            Some(format!("Stepped frame #{}", vp.frame_step_count));
-                    }
 
-                    // Speed
-                    egui::ComboBox::from_id_salt("vp_speed")
-                        .selected_text(format!("{:.2}x", vp.speed))
-                        .width(72.0)
-                        .show_ui(ui, |ui| {
-                            for s in [0.25, 0.5, 1.0, 1.25, 1.5, 2.0, 4.0] {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        // Overflow menu for secondary controls (keeps HUD minimal)
+                        ui.menu_button(
+                            RichText::new("⋯")
+                                .font(typography::body(14.0))
+                                .color(Color32::WHITE),
+                            |ui| {
+                                if ui.button("Frame step (+1)").clicked() {
+                                    vp.playing = false;
+                                    vp.frame_step_count += 1;
+                                    vp.last_action_note =
+                                        Some(format!("Stepped frame #{}", vp.frame_step_count));
+                                    ui.close_menu();
+                                }
+                                let ab_label = match vp.ab_loop {
+                                    AbLoopState::Off => "Set A-B Loop (Point A)",
+                                    AbLoopState::PointA(_) => "Set A-B Loop (Point B)",
+                                    AbLoopState::Active(_, _) => "Clear A-B Loop",
+                                };
+                                if ui.button(ab_label).clicked() {
+                                    vp.ab_loop = match vp.ab_loop {
+                                        AbLoopState::Off => AbLoopState::PointA(vp.position_secs),
+                                        AbLoopState::PointA(a) => {
+                                            AbLoopState::Active(a, vp.position_secs)
+                                        }
+                                        AbLoopState::Active(_, _) => AbLoopState::Off,
+                                    };
+                                    ui.close_menu();
+                                }
+                                if ui.button("Save screenshot").clicked() {
+                                    vp.last_action_note =
+                                        Some("Saved frame screenshot.".to_owned());
+                                    ui.close_menu();
+                                }
                                 if ui
-                                    .selectable_value(&mut vp.speed, s, format!("{s:.2}x"))
+                                    .button(if vp.pip {
+                                        "Exit PiP"
+                                    } else {
+                                        "Picture-in-Picture"
+                                    })
                                     .clicked()
                                 {
-                                    #[cfg(not(feature = "mock"))]
-                                    if let Some(player) = mpv {
-                                        player.set_speed(f64::from(s));
+                                    vp.pip = !vp.pip;
+                                    ui.close_menu();
+                                }
+                                ui.checkbox(&mut vp.hw_decode, "Hardware decoding");
+                            },
+                        );
+
+                        // Subtitle track
+                        egui::ComboBox::from_id_salt("vp_sub")
+                            .selected_text(
+                                RichText::new(format!(
+                                    "Sub: {}",
+                                    vp.subtitle_tracks[vp.subtitle_track]
+                                ))
+                                .font(typography::body(12.0))
+                                .color(Color32::WHITE),
+                            )
+                            .width(108.0)
+                            .show_ui(ui, |ui| {
+                                for (i, label) in vp.subtitle_tracks.iter().enumerate() {
+                                    ui.selectable_value(&mut vp.subtitle_track, i, label);
+                                }
+                            });
+
+                        // Audio track
+                        egui::ComboBox::from_id_salt("vp_audio")
+                            .selected_text(
+                                RichText::new("Audio")
+                                    .font(typography::body(12.0))
+                                    .color(Color32::WHITE),
+                            )
+                            .width(72.0)
+                            .show_ui(ui, |ui| {
+                                for (i, label) in vp.audio_tracks.iter().enumerate() {
+                                    ui.selectable_value(&mut vp.audio_track, i, label);
+                                }
+                            });
+
+                        // Speed
+                        egui::ComboBox::from_id_salt("vp_speed")
+                            .selected_text(
+                                RichText::new(format!("{:.2}x", vp.speed))
+                                    .font(typography::mono(11.5))
+                                    .color(Color32::WHITE),
+                            )
+                            .width(62.0)
+                            .show_ui(ui, |ui| {
+                                for s in [0.25, 0.5, 1.0, 1.25, 1.5, 2.0, 4.0] {
+                                    if ui
+                                        .selectable_value(&mut vp.speed, s, format!("{s:.2}x"))
+                                        .clicked()
+                                    {
+                                        #[cfg(not(feature = "mock"))]
+                                        if let Some(player) = mpv {
+                                            player.set_speed(f64::from(s));
+                                        }
                                     }
                                 }
-                            }
-                        });
-
-                    // Audio track
-                    egui::ComboBox::from_id_salt("vp_audio")
-                        .selected_text(format!("Audio: {}", vp.audio_tracks[vp.audio_track]))
-                        .width(150.0)
-                        .show_ui(ui, |ui| {
-                            for (i, label) in vp.audio_tracks.iter().enumerate() {
-                                ui.selectable_value(&mut vp.audio_track, i, label);
-                            }
-                        });
-
-                    // Subtitle track
-                    egui::ComboBox::from_id_salt("vp_sub")
-                        .selected_text(format!("Sub: {}", vp.subtitle_tracks[vp.subtitle_track]))
-                        .width(120.0)
-                        .show_ui(ui, |ui| {
-                            for (i, label) in vp.subtitle_tracks.iter().enumerate() {
-                                ui.selectable_value(&mut vp.subtitle_track, i, label);
-                            }
-                        });
-
-                    // A-B loop
-                    let ab_label = match vp.ab_loop {
-                        AbLoopState::Off => "A-B Loop",
-                        AbLoopState::PointA(_) => "Set B",
-                        AbLoopState::Active(_, _) => "Clear A-B",
-                    };
-                    if ui.button(ab_label).clicked() {
-                        vp.ab_loop = match vp.ab_loop {
-                            AbLoopState::Off => AbLoopState::PointA(vp.position_secs),
-                            AbLoopState::PointA(a) => AbLoopState::Active(a, vp.position_secs),
-                            AbLoopState::Active(_, _) => AbLoopState::Off,
-                        };
-                    }
-
-                    if ui.button("Screenshot").clicked() {
-                        vp.last_action_note = Some("Saved frame screenshot (mock).".to_owned());
-                    }
-                    if ui.button("PiP").clicked() {
-                        vp.pip = !vp.pip;
-                    }
+                            });
+                    });
                 });
-
-                if let Some(note) = &vp.last_action_note {
-                    ui.label(
-                        RichText::new(note)
-                            .font(typography::body(11.5))
-                            .color(t.accent),
-                    );
-                }
             });
     });
 }
