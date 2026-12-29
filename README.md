@@ -116,3 +116,7 @@ cargo test
 
 ## License
 Folio is licensed under **GPL-3.0-or-later** (compatible with bundled `libmpv`/FFmpeg builds and all Rust crate dependencies). See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md).
+
+---
+
+*Built with AI.*
