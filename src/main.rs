@@ -8,6 +8,8 @@ mod model;
 mod player;
 #[cfg(not(feature = "mock"))]
 mod scanner;
+#[cfg(not(feature = "mock"))]
+mod stress;
 mod theme;
 mod ui;
 
@@ -37,6 +39,12 @@ fn parse_args() -> CliArgs {
 }
 
 fn main() -> eframe::Result<()> {
+    #[cfg(not(feature = "mock"))]
+    if std::env::args().any(|a| a == "--stress") {
+        stress::run_stress_suite();
+        return Ok(());
+    }
+
     let cli = parse_args();
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

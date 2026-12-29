@@ -725,18 +725,11 @@ impl Database {
         if trimmed.is_empty() {
             return Ok(Vec::new());
         }
-        // Prefix-match each token safely by stripping FTS5 operators
+        // Split on non-alphanumeric characters and prefix-match each token safely
         let tokens: Vec<String> = trimmed
-            .split_whitespace()
-            .map(|t| {
-                let clean: String = t.chars().filter(|c| c.is_alphanumeric()).collect();
-                if clean.is_empty() {
-                    String::new()
-                } else {
-                    format!("{clean}*")
-                }
-            })
+            .split(|c: char| !c.is_alphanumeric())
             .filter(|s| !s.is_empty())
+            .map(|t| format!("{t}*"))
             .collect();
         if tokens.is_empty() {
             return Ok(Vec::new());

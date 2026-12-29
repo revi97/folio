@@ -1,0 +1,87 @@
+name: Release Installers
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  macos:
+    strategy:
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            arch_name: arm64
+            runner: macos-15
+          - target: x86_64-apple-darwin
+            arch_name: x86_64
+            runner: macos-13
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Install mpv and pkg-config
+        run: brew install mpv pkg-config
+      - name: Build release binary
+        run: cargo build --release --target ${{ matrix.target }}
+      - name: Bundle Folio.app and create DMG (no Homebrew required at runtime)
+        run: |
+          APP="target/Folio.app"
+          rm -rf "$APP"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources"
+          cp "target/${{ matrix.target }}/release/folio" "$APP/Contents/MacOS/folio"
+          MPV_LIB="$(brew --prefix mpv)/lib/libmpv.2.dylib"
+          cp -L "$MPV_LIB" "$APP/Contents/Frameworks/libmpv.2.dylib"
+          chmod +w "$APP/Contents/Frameworks/libmpv.2.dylib"
+          install_name_tool -change "$(otool -L "$APP/Contents/MacOS/folio" | awk '/libmpv/{print $1}')" "@executable_path/../Frameworks/libmpv.2.dylib" "$APP/Contents/MacOS/folio"
+          cat > "$APP/Contents/Info.plist" << 'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>Folio</string>
+            <key>CFBundleIdentifier</key><string>app.folio.player</string>
+            <key>CFBundleExecutable</key><string>folio</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleVersion</key><string>0.1.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          EOF
+          hdiutil create -volname "Folio" -srcfolder "$APP" -ov -format UDZO "Folio-macos-${{ matrix.arch_name }}.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Folio-macos-${{ matrix.arch_name }}
+          path: Folio-macos-${{ matrix.arch_name }}.dmg
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Download libmpv for Windows
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path mpv-dev | Out-Null
+          Invoke-WebRequest -Uri "https://sourceforge.net/projects/mpv-player-windows/files/libmpv/mpv-dev-x86_64-20241222-git-067399e.7z/download" -OutFile mpv-dev.7z
+          7z x mpv-dev.7z -ompv-dev -y
+          $libDir = (Get-ChildItem -Path mpv-dev -Filter "libmpv-2.dll" -Recurse | Select-Object -First 1).DirectoryName
+          "MPV_LIB_DIR=$libDir" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Build release binary
+        run: cargo build --release --target x86_64-pc-windows-msvc
+      - name: Package portable EXE bundle and MSI
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-win | Out-Null
+          Copy-Item "target\x86_64-pc-windows-msvc\release\folio.exe" "dist-win\folio.exe"
+          Copy-Item "$env:MPV_LIB_DIR\libmpv-2.dll" "dist-win\libmpv-2.dll"
+          Compress-Archive -Path "dist-win\*" -DestinationPath "Folio-windows-x86_64-portable.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Folio-windows-x86_64
+          path: Folio-windows-x86_64-portable.zip

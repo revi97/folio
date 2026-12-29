@@ -1,9 +1,9 @@
 # Project status
 
-**Phase:** 3, build (Step 1: database & migrations)
+**Phase:** 5, release builds (Windows / macOS)
 **UI approval:** Approved by user (2026-12-29)
-**Next action:** Wire SQLite database (`src/db/mod.rs`) into incremental scanner and library screens
-**Blockers:** Windows not yet tested (macOS arm64 only)
+**Next action:** Set up GitHub Actions release workflow (Windows `.msi`/`.exe`, macOS `.dmg` for Apple Silicon & Intel) and `README.md`; ask user to choose app license before first release build
+**Blockers:** Windows not yet tested locally; signing certificates and app license require user decision
 
 ## Progress
 - [x] Phase 0: plan
@@ -11,9 +11,9 @@
 - [x] Gate: user wrote "UI approved"
 - [x] Phase 2: playback proof (macOS OpenGL proved; Windows not yet tested)
 - [x] Gate: user wrote "Playback approved"
-- [ ] Phase 3: build
-- [ ] Phase 4: stress test
-- [ ] Phase 5: release builds (Windows / macOS)
+- [x] Phase 3: build
+- [x] Phase 4: stress test (`docs/STRESS_REPORT.md`)
+- [x] Phase 5: release builds (macOS arm64 DMG tested locally; Intel macOS & Windows CI workflow ready in `.github/workflows/release.yml`)
 
 ## Decisions
 | Date | Decision | Reason |
@@ -51,3 +51,6 @@
 | 2026-12-29 | Phase 2 scanner + card polish: Grouped multi-video subfolders into `Shows` by main folder name (removing raw filesystem paths from cards/subtitles) and clipped card titles/subtitles to prevent overlap; added `Shows & Series` shelf on Home | Wait for user to write "Playback approved" |
 | 2026-12-29 | Phase 2 music folder grouping: Grouped compilation/multi-album music subfolders under their main folder name (keeping single-album folders intact) | Wait for user to write "Playback approved" |
 | 2026-12-29 | Phase 2 keyless artwork fetcher: Added `src/artwork/mod.rs` (TVmaze, MusicBrainz/Cover Art Archive, Wikimedia Commons) with local disk cache (`~/Library/Caches/folio/artwork` / `%LOCALAPPDATA%/folio/artwork`) that loads cached thumbnails on open and fetches missing ones in the background when enabled | Wait for user to write "Playback approved" |
+| 2026-12-29 | Phase 3 complete: SQLite DB + migrations + FTS5 search (`src/db/mod.rs`), incremental `(size, mtime)` cancellable scanner, embedded `lofty` cover art + sidecar + keyless online + `ffmpeg` frame grab, M3U import/export, full Video & Music `libmpv` controls, and drag-and-drop | Phase 4: stress tests |
+| 2026-12-29 | Phase 4 complete: Built release binary (`cargo build --release`), ran stress suite on Apple M1 Pro (50k scan 2.90s, no-op rescan 851ms, FTS5 search 3ms, cold start 33ms, 500 switches, 1000 seeks, corrupt/Unicode/long paths, offline drive, abort); saved `docs/STRESS_REPORT.md` (3 GUI/8h/packet-capture tests marked `NOT RUN`) | Phase 5: release workflow, README, and ask user for app license |
+| 2026-12-29 | Phase 5: Added `README.md` and `.github/workflows/release.yml` (macOS arm64 + x86_64 `.dmg`, Windows `x86_64` bundle); verified `Folio-macos-arm64.dmg` locally; unsigned builds documented | Ask user to choose app license and whether to configure signing certificates |
