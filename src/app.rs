@@ -747,29 +747,87 @@ impl FolioApp {
                     }
                 }
                 UiAction::ScanNow => {
-                    #[cfg(not(feature = "mock"))]
-                    {
-                        let (tx, rx) = std::sync::mpsc::channel();
-                        let scan_folders_input = self.library.folders.clone();
-                        let stamps = self
-                            .db
-                            .as_ref()
-                            .and_then(|d| d.file_stamps().ok())
-                            .unwrap_or_default();
-                        let ctx_clone = ctx.clone();
-                        std::thread::spawn(move || {
-                            let mut f = scan_folders_input;
-                            let cancel = std::sync::atomic::AtomicBool::new(false);
-                            let res =
-                                crate::scanner::scan_folders_incremental(&mut f, &stamps, &cancel);
-                            let _ = tx.send(res);
-                            ctx_clone.request_repaint();
+                    self.start_library_scan(ctx);
+                }
+                UiAction::OpenFolder(path) => {
+                    let path_str = path.to_string_lossy().into_owned();
+                    if !self.library.folders.iter().any(|f| f.path == path_str) {
+                        self.library.folders.push(crate::model::FolderEntry {
+                            path: path_str,
+                            kind: crate::model::FolderKind::Mixed,
+                            excluded: false,
+                            item_count: 0,
+                            last_scan: "Scanning...".to_owned(),
+                            offline: false,
                         });
-                        self.scan_rx = Some(rx);
-                        self.screen_state = ScreenState::Scanning;
                     }
-                    #[cfg(feature = "mock")]
-                    let _ = ctx;
+                    self.start_library_scan(ctx);
+                }
+                UiAction::OpenPlaylistFile(path) => match std::fs::read_to_string(&path) {
+                    Ok(content) => {
+                        let items = crate::ui::playlists::parse_m3u(&content);
+                        let name = path
+                            .file_stem()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("Imported Playlist")
+                            .to_owned();
+                        let next_id = self
+                            .library
+                            .playlists
+                            .iter()
+                            .map(|p| p.id)
+                            .max()
+                            .unwrap_or(400)
+                            + 1;
+                        let count = items.len();
+                        self.library.playlists.push(crate::model::Playlist {
+                            id: next_id,
+                            name: name.clone(),
+                            description: format!("Opened from {}", path.display()),
+                            cover_color: self.theme_mode.resolve(ctx).accent,
+                            items,
+                        });
+                        self.playlist_note = Some(format!("Opened '{name}' ({count} items)."));
+                        self.active_screen = Screen::Playlists;
+                        self.detail = Some(DetailTarget::Playlist(next_id));
+                    }
+                    Err(e) => {
+                        self.playlist_note = Some(format!("Failed to open playlist: {e}"));
+                        self.active_screen = Screen::Playlists;
+                    }
+                },
+                UiAction::SavePlaylistDialog => {
+                    let target = match self.detail {
+                        Some(DetailTarget::Playlist(id)) => {
+                            self.library.playlists.iter().find(|p| p.id == id)
+                        }
+                        _ => self.library.playlists.first(),
+                    };
+                    if let Some(pl) = target {
+                        if let Some(path) = rfd::FileDialog::new()
+                            .set_file_name(format!("{}.m3u8", pl.name))
+                            .add_filter("M3U Playlist", &["m3u8", "m3u"])
+                            .save_file()
+                        {
+                            match std::fs::write(&path, crate::ui::playlists::format_m3u(pl)) {
+                                Ok(()) => {
+                                    self.playlist_note =
+                                        Some(format!("Saved playlist to '{}'.", path.display()));
+                                }
+                                Err(e) => {
+                                    self.playlist_note =
+                                        Some(format!("Failed to save playlist: {e}"));
+                                }
+                            }
+                            self.active_screen = Screen::Playlists;
+                        }
+                    } else {
+                        self.playlist_note = Some(
+                            "No playlist available to save. Create one in Playlists first."
+                                .to_owned(),
+                        );
+                        self.active_screen = Screen::Playlists;
+                    }
                 }
             }
         }
@@ -882,6 +940,31 @@ impl FolioApp {
             );
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
+    }
+
+    fn start_library_scan(&mut self, ctx: &egui::Context) {
+        #[cfg(not(feature = "mock"))]
+        {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let scan_folders_input = self.library.folders.clone();
+            let stamps = self
+                .db
+                .as_ref()
+                .and_then(|d| d.file_stamps().ok())
+                .unwrap_or_default();
+            let ctx_clone = ctx.clone();
+            std::thread::spawn(move || {
+                let mut f = scan_folders_input;
+                let cancel = std::sync::atomic::AtomicBool::new(false);
+                let res = crate::scanner::scan_folders_incremental(&mut f, &stamps, &cancel);
+                let _ = tx.send(res);
+                ctx_clone.request_repaint();
+            });
+            self.scan_rx = Some(rx);
+            self.screen_state = ScreenState::Scanning;
+        }
+        #[cfg(feature = "mock")]
+        let _ = ctx;
     }
 }
 

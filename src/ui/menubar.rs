@@ -36,6 +36,27 @@ pub fn render_menu_bar(
                     }
                     ui.close_menu();
                 }
+                if ui.button("Open Folder...").clicked() {
+                    if let Some(path) = rfd::FileDialog::new().pick_folder() {
+                        actions.push(UiAction::OpenFolder(path));
+                    }
+                    ui.close_menu();
+                }
+                ui.separator();
+                if ui.button("Open Playlist...").clicked() {
+                    if let Some(path) = rfd::FileDialog::new()
+                        .add_filter("M3U Playlist", &["m3u", "m3u8"])
+                        .pick_file()
+                    {
+                        actions.push(UiAction::OpenPlaylistFile(path));
+                    }
+                    ui.close_menu();
+                }
+                if ui.button("Save Playlist...").clicked() {
+                    actions.push(UiAction::SavePlaylistDialog);
+                    ui.close_menu();
+                }
+                ui.separator();
                 if ui.button("Scan Library Now").clicked() {
                     actions.push(UiAction::ScanNow);
                     ui.close_menu();

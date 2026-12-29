@@ -5,10 +5,13 @@ fn main() {
         return;
     }
 
-    // Locate libmpv via pkg-config or standard Homebrew / Windows paths.
-    if let Ok(output) = std::process::Command::new("pkg-config")
-        .args(["--libs-only-L", "mpv"])
-        .output()
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+
+    // Locate libmpv via pkg-config (native builds) or standard Homebrew / Windows paths.
+    if target_os != "windows"
+        && let Ok(output) = std::process::Command::new("pkg-config")
+            .args(["--libs-only-L", "mpv"])
+            .output()
         && output.status.success()
     {
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -19,8 +22,7 @@ fn main() {
         }
     }
 
-    #[cfg(target_os = "macos")]
-    {
+    if target_os == "macos" {
         for dir in ["/opt/homebrew/opt/mpv/lib", "/usr/local/opt/mpv/lib"] {
             if std::path::Path::new(dir).exists() {
                 println!("cargo:rustc-link-search=native={dir}");
@@ -28,11 +30,10 @@ fn main() {
         }
     }
 
-    #[cfg(target_os = "windows")]
+    if target_os == "windows"
+        && let Ok(mpv_dir) = std::env::var("MPV_LIB_DIR")
     {
-        if let Ok(mpv_dir) = std::env::var("MPV_LIB_DIR") {
-            println!("cargo:rustc-link-search=native={mpv_dir}");
-        }
+        println!("cargo:rustc-link-search=native={mpv_dir}");
     }
 
     println!("cargo:rustc-link-lib=mpv");
