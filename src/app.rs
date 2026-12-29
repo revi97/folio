@@ -95,6 +95,14 @@ impl ScreenshotPlan {
     }
 }
 
+#[cfg(not(feature = "mock"))]
+type ScanResultRx = std::sync::mpsc::Receiver<
+    Option<(
+        LibraryData,
+        std::collections::HashMap<String, crate::db::FileStamp>,
+    )>,
+>;
+
 pub struct FolioApp {
     theme_mode: ThemeMode,
     sidebar_open: bool,
@@ -123,7 +131,7 @@ pub struct FolioApp {
     #[cfg(not(feature = "mock"))]
     mpv_error: Option<String>,
     #[cfg(not(feature = "mock"))]
-    scan_rx: Option<std::sync::mpsc::Receiver<LibraryData>>,
+    scan_rx: Option<ScanResultRx>,
     #[cfg(not(feature = "mock"))]
     artwork_rx: Option<std::sync::mpsc::Receiver<(String, PathBuf)>>,
     #[cfg(not(feature = "mock"))]
@@ -224,11 +232,16 @@ impl FolioApp {
             let scan_rx = if needs_scan {
                 let (tx, rx) = std::sync::mpsc::channel();
                 let scan_folders_input = lib.folders.clone();
+                let stamps = db
+                    .as_ref()
+                    .and_then(|d| d.file_stamps().ok())
+                    .unwrap_or_default();
                 let ctx_clone = cc.egui_ctx.clone();
                 std::thread::spawn(move || {
                     let mut f = scan_folders_input;
-                    let data = crate::scanner::scan_folders(&mut f);
-                    let _ = tx.send(data);
+                    let cancel = std::sync::atomic::AtomicBool::new(false);
+                    let res = crate::scanner::scan_folders_incremental(&mut f, &stamps, &cancel);
+                    let _ = tx.send(res);
                     ctx_clone.request_repaint();
                 });
                 Some(rx)
@@ -514,11 +527,18 @@ impl FolioApp {
                     {
                         let (tx, rx) = std::sync::mpsc::channel();
                         let scan_folders_input = self.library.folders.clone();
+                        let stamps = self
+                            .db
+                            .as_ref()
+                            .and_then(|d| d.file_stamps().ok())
+                            .unwrap_or_default();
                         let ctx_clone = ctx.clone();
                         std::thread::spawn(move || {
                             let mut f = scan_folders_input;
-                            let data = crate::scanner::scan_folders(&mut f);
-                            let _ = tx.send(data);
+                            let cancel = std::sync::atomic::AtomicBool::new(false);
+                            let res =
+                                crate::scanner::scan_folders_incremental(&mut f, &stamps, &cancel);
+                            let _ = tx.send(res);
                             ctx_clone.request_repaint();
                         });
                         self.scan_rx = Some(rx);
@@ -653,10 +673,9 @@ impl eframe::App for FolioApp {
         #[cfg(not(feature = "mock"))]
         if let Some(rx) = &self.scan_rx {
             match rx.try_recv() {
-                Ok(data) => {
+                Ok(Some((data, new_stamps))) => {
                     if let Some(db) = &mut self.db {
-                        let stamps = db.file_stamps().unwrap_or_default();
-                        let _ = db.sync_scanned_library(&data, &stamps);
+                        let _ = db.sync_scanned_library(&data, &new_stamps);
                         let now_epoch = std::time::SystemTime::now()
                             .duration_since(std::time::UNIX_EPOCH)
                             .map(|d| d.as_secs() as i64)
@@ -762,7 +781,7 @@ impl eframe::App for FolioApp {
                         self.artwork_rx = Some(art_rx);
                     }
                 }
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                     self.scan_rx = None;
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => {

@@ -179,6 +179,20 @@ fn fetch_wikimedia_commons(agent: &ureq::Agent, query: &str) -> Option<String> {
     None
 }
 
+fn extract_embedded_audio_art(audio_path: &Path, out_path: &Path) -> Option<PathBuf> {
+    use lofty::prelude::TaggedFileExt;
+    let tagged = lofty::read_from_path(audio_path).ok()?;
+    let tag = tagged.primary_tag().or_else(|| tagged.first_tag())?;
+    let pic = tag.pictures().first()?;
+    let data = pic.data();
+    image::load_from_memory(data).ok()?;
+    if std::fs::write(out_path, data).is_ok() {
+        Some(out_path.to_path_buf())
+    } else {
+        None
+    }
+}
+
 fn find_local_sidecar(media_path: &Path) -> Option<PathBuf> {
     let dir = if media_path.is_dir() {
         media_path
@@ -252,7 +266,15 @@ pub fn fetch_and_cache(
     let _ = std::fs::create_dir_all(&dir);
     let out = cached_path(kind, title);
 
-    // 1. Check local sidecar image (poster.jpg, cover.jpg, folder.jpg)
+    // 1. Check embedded audio cover art (lofty) for music files
+    if kind == ArtworkKind::Music
+        && let Some(mp) = media_path
+        && let Some(embedded) = extract_embedded_audio_art(Path::new(mp), &out)
+    {
+        return Some(embedded);
+    }
+
+    // 2. Check local sidecar image (poster.jpg, cover.jpg, folder.jpg)
     if let Some(mp) = media_path
         && let Some(sidecar) = find_local_sidecar(Path::new(mp))
         && std::fs::copy(&sidecar, &out).is_ok()

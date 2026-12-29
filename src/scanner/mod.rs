@@ -1,11 +1,14 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::UNIX_EPOCH;
 
 use egui::Color32;
 use lofty::file::AudioFile;
 use lofty::prelude::{Accessor, TaggedFileExt};
 use walkdir::WalkDir;
 
+use crate::db::FileStamp;
 use crate::model::{
     Album, Episode, Film, FolderEntry, FolderKind, LibraryData, Season, Show, Track,
 };
@@ -151,8 +154,42 @@ struct ScannedTrackMeta {
     track: Track,
 }
 
+fn file_stamp(path: &Path) -> Option<FileStamp> {
+    let meta = std::fs::metadata(path).ok()?;
+    let size = meta.len();
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    Some(FileStamp { size, mtime })
+}
+
 /// Recursively scan all active folders (read-only, never following symlinks outside roots).
+#[cfg(test)]
 pub fn scan_folders(folders: &mut [FolderEntry]) -> LibraryData {
+    let cancel = AtomicBool::new(false);
+    let empty = HashMap::new();
+    scan_folders_incremental(folders, &empty, &cancel)
+        .map(|(data, _)| data)
+        .unwrap_or_else(|| LibraryData {
+            folders: folders.to_vec(),
+            films: Vec::new(),
+            shows: Vec::new(),
+            albums: Vec::new(),
+            tracks: Vec::new(),
+            playlists: Vec::new(),
+        })
+}
+
+/// Incremental, cancellable recursive folder scan returning `(LibraryData, FileStamps)` or `None` if cancelled.
+pub fn scan_folders_incremental(
+    folders: &mut [FolderEntry],
+    existing_stamps: &HashMap<String, FileStamp>,
+    cancel: &AtomicBool,
+) -> Option<(LibraryData, HashMap<String, FileStamp>)> {
+    let mut new_stamps: HashMap<String, FileStamp> = HashMap::new();
     let mut films = Vec::new();
     let mut shows_map: BTreeMap<String, BTreeMap<u16, Vec<Episode>>> = BTreeMap::new();
     let mut tracks = Vec::new();
@@ -188,6 +225,9 @@ pub fn scan_folders(folders: &mut [FolderEntry]) -> LibraryData {
             .into_iter()
             .flatten()
         {
+            if cancel.load(Ordering::Relaxed) {
+                return None;
+            }
             let path = entry.path();
             if !path.is_file() {
                 continue;
@@ -204,6 +244,10 @@ pub fn scan_folders(folders: &mut [FolderEntry]) -> LibraryData {
 
             if allow_video && has_ext(path, VIDEO_EXTS) {
                 count += 1;
+                let file_path = path.to_string_lossy().into_owned();
+                if let Some(st) = file_stamp(path) {
+                    new_stamps.insert(file_path.clone(), st);
+                }
                 let stem = path
                     .file_stem()
                     .and_then(|s| s.to_str())
@@ -214,7 +258,6 @@ pub fn scan_folders(folders: &mut [FolderEntry]) -> LibraryData {
                     .and_then(|e| e.to_str())
                     .unwrap_or("VIDEO")
                     .to_ascii_uppercase();
-                let file_path = path.to_string_lossy().into_owned();
 
                 let rel = canonical_file.strip_prefix(&canonical_root).ok();
                 let top_subfolder = rel.and_then(|r| {
@@ -238,6 +281,15 @@ pub fn scan_folders(folders: &mut [FolderEntry]) -> LibraryData {
             } else if allow_audio && has_ext(path, AUDIO_EXTS) {
                 count += 1;
                 let file_path = path.to_string_lossy().into_owned();
+                let current_stamp = file_stamp(path);
+                let unchanged = current_stamp
+                    .as_ref()
+                    .zip(existing_stamps.get(&file_path))
+                    .map(|(cur, old)| cur.size == old.size && cur.mtime == old.mtime)
+                    .unwrap_or(false);
+                if let Some(st) = current_stamp {
+                    new_stamps.insert(file_path.clone(), st);
+                }
                 let fallback_title = path
                     .file_stem()
                     .and_then(|s| s.to_str())
@@ -262,7 +314,7 @@ pub fn scan_folders(folders: &mut [FolderEntry]) -> LibraryData {
                 let mut year = 2024u16;
                 let mut duration_secs = 0u32;
 
-                if let Ok(tagged) = lofty::read_from_path(path) {
+                if !unchanged && let Ok(tagged) = lofty::read_from_path(path) {
                     duration_secs = tagged.properties().duration().as_secs() as u32;
                     if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
                         if let Some(t) = tag.title()
@@ -491,14 +543,17 @@ pub fn scan_folders(folders: &mut [FolderEntry]) -> LibraryData {
         });
     }
 
-    LibraryData {
-        folders: folders.to_vec(),
-        films,
-        shows,
-        albums,
-        tracks,
-        playlists: Vec::new(),
-    }
+    Some((
+        LibraryData {
+            folders: folders.to_vec(),
+            films,
+            shows,
+            albums,
+            tracks,
+            playlists: Vec::new(),
+        },
+        new_stamps,
+    ))
 }
 
 #[cfg(test)]
@@ -559,5 +614,26 @@ mod tests {
         assert_eq!(lib.shows.len(), 1);
         assert_eq!(lib.shows[0].title, "Game Physics Course");
         assert_eq!(lib.shows[0].seasons[0].episodes.len(), 2);
+    }
+
+    #[test]
+    fn incremental_scan_supports_cancellation() {
+        let base = std::env::temp_dir().join("folio_scan_cancel_test");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("create temp dir");
+        std::fs::write(base.join("Movie (2024).mp4"), b"dummy").expect("write video");
+
+        let mut folders = vec![FolderEntry {
+            path: base.to_string_lossy().into_owned(),
+            kind: FolderKind::Video,
+            excluded: false,
+            item_count: 0,
+            last_scan: "Never".to_owned(),
+            offline: false,
+        }];
+        let cancel = AtomicBool::new(true);
+        let res = scan_folders_incremental(&mut folders, &HashMap::new(), &cancel);
+        let _ = std::fs::remove_dir_all(&base);
+        assert!(res.is_none());
     }
 }
