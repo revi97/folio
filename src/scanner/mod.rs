@@ -419,7 +419,8 @@ pub fn scan_folders(folders: &mut [FolderEntry]) -> LibraryData {
 
         for mut item in raw_tracks {
             let (album_key, artist_key) = if let Some(ref sub) = item.top_subfolder
-                && sub_album_names.get(sub).map(|s| s.len()).unwrap_or(0) > 1
+                && (sub_album_names.get(sub).map(|s| s.len()).unwrap_or(0) > 1
+                    || sub_artist_names.get(sub).map(|s| s.len()).unwrap_or(0) > 1)
             {
                 let folder_album = clean_folder_title(sub);
                 let artist_set = sub_artist_names.get(sub);
