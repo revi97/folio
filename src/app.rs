@@ -631,6 +631,96 @@ impl FolioApp {
                 UiAction::ToggleSidebar => {
                     self.sidebar_open = !self.sidebar_open;
                 }
+                UiAction::OpenMediaFile(path) => {
+                    let ext = path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .unwrap_or("")
+                        .to_ascii_lowercase();
+                    let is_audio = matches!(
+                        ext.as_str(),
+                        "mp3" | "flac" | "m4a" | "aac" | "ogg" | "opus" | "wav" | "aiff"
+                    );
+                    let path_str = path.to_string_lossy();
+                    if is_audio {
+                        #[cfg(not(feature = "mock"))]
+                        if let Some(audio) = &self.audio_mpv {
+                            let _ = audio.load_file(&path_str);
+                            audio.set_paused(false);
+                        }
+                        self.music_player.playing = true;
+                        self.active_screen = Screen::MusicPlayer;
+                    } else {
+                        #[cfg(not(feature = "mock"))]
+                        if let Some(player) = &self.mpv {
+                            let _ = player.load_file(&path_str);
+                        }
+                        self.video_player.title = path
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| "Video".to_owned());
+                        self.video_player.playing = true;
+                        self.active_screen = Screen::VideoPlayer;
+                    }
+                    let _ = &path_str;
+                }
+                UiAction::AddExternalSubtitle(path) => {
+                    let name = path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| "External Sub".to_owned());
+                    self.video_player.subtitle_tracks.push(name);
+                    self.video_player.subtitle_track = self.video_player.subtitle_tracks.len() - 1;
+                }
+                UiAction::TogglePlayPause => {
+                    if self.active_screen == Screen::VideoPlayer {
+                        self.video_player.playing = !self.video_player.playing;
+                        #[cfg(not(feature = "mock"))]
+                        if let Some(player) = &self.mpv {
+                            player.set_paused(!self.video_player.playing);
+                        }
+                    } else {
+                        self.music_player.playing = !self.music_player.playing;
+                        #[cfg(not(feature = "mock"))]
+                        if let Some(audio) = &self.audio_mpv {
+                            audio.set_paused(!self.music_player.playing);
+                        }
+                    }
+                }
+                UiAction::SeekRelative(delta) => {
+                    if self.active_screen == Screen::VideoPlayer {
+                        let pos = (self.video_player.position_secs as i64 + i64::from(delta))
+                            .clamp(0, i64::from(self.video_player.duration_secs))
+                            as u32;
+                        self.video_player.position_secs = pos;
+                        #[cfg(not(feature = "mock"))]
+                        if let Some(player) = &self.mpv {
+                            player.seek_absolute(f64::from(pos));
+                        }
+                    }
+                }
+                UiAction::SetVideoSpeed(s) => {
+                    self.video_player.speed = s;
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(player) = &self.mpv {
+                        player.set_speed(f64::from(s));
+                    }
+                }
+                UiAction::FrameStep => {
+                    self.video_player.playing = false;
+                    self.video_player.frame_step_count += 1;
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(player) = &self.mpv {
+                        player.frame_step();
+                    }
+                }
+                UiAction::SetMuted(muted) => {
+                    self.video_player.muted = muted;
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(player) = &self.mpv {
+                        player.set_muted(muted);
+                    }
+                }
                 UiAction::ScanNow => {
                     #[cfg(not(feature = "mock"))]
                     {
@@ -1001,6 +1091,28 @@ impl eframe::App for FolioApp {
         self.handle_shortcuts(ctx);
         let mut actions = Vec::new();
         let show_music_bar = !is_video_player && self.active_screen != Screen::MusicPlayer;
+
+        // VLC-style top menu bar (visible outside full-screen video playback)
+        if !is_video_player {
+            egui::TopBottomPanel::top("folio_top_menu_bar")
+                .exact_height(28.0)
+                .frame(
+                    egui::Frame::NONE
+                        .fill(tokens.surface)
+                        .stroke(Stroke::new(1.0_f32, tokens.rule))
+                        .inner_margin(Margin::symmetric(10, 4)),
+                )
+                .show(ctx, |ui| {
+                    crate::ui::menubar::render_menu_bar(
+                        ui,
+                        &tokens,
+                        &mut self.theme_mode,
+                        &mut self.video_player,
+                        &mut self.music_player,
+                        &mut actions,
+                    );
+                });
+        }
 
         // Left sidebar (hidden during full-bleed video playback or when collapsed)
         if !is_video_player && self.sidebar_open {

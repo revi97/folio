@@ -357,4 +357,52 @@ pub fn render_settings(
                 });
             }
         });
+
+    ui.add_space(16.0);
+
+    // 5. Licenses & Third-Party Notices
+    egui::Frame::NONE
+        .fill(t.card)
+        .stroke(Stroke::new(1.0_f32, t.rule))
+        .corner_radius(CornerRadius::same(12))
+        .inner_margin(egui::Margin::symmetric(20, 16))
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new("Licenses & Third-Party Notices")
+                    .font(typography::display(18.0))
+                    .color(t.text),
+            );
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(
+                    "Folio v0.1.0 — App license pending owner selection (see THIRD_PARTY.md).",
+                )
+                .font(typography::body(12.5))
+                .color(t.text_muted),
+            );
+            ui.add_space(8.0);
+            for (pkg, lic) in [
+                ("libmpv", "GPL-2.0+ / LGPL-2.1+"),
+                ("SQLite (via rusqlite)", "Public Domain / MIT"),
+                ("egui / eframe / egui_glow", "MIT / Apache-2.0"),
+                ("Fraunces & Inter fonts", "SIL OFL 1.1"),
+                (
+                    "lofty / walkdir / ureq / image / rfd",
+                    "MIT / Apache-2.0 / Unlicense",
+                ),
+            ] {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(format!("{pkg:<36}"))
+                            .font(typography::mono(12.0))
+                            .color(t.text),
+                    );
+                    ui.label(
+                        RichText::new(lic)
+                            .font(typography::body(12.5))
+                            .color(t.text_muted),
+                    );
+                });
+            }
+        });
 }

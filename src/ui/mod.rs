@@ -1,6 +1,7 @@
 pub mod films;
 pub mod home;
 pub mod liked;
+pub mod menubar;
 pub mod music;
 pub mod music_player;
 pub mod playlists;
@@ -91,4 +92,11 @@ pub enum UiAction {
     ToggleEpisodeWatched { show_id: u64, episode_id: u64 },
     ToggleSidebar,
     ScanNow,
+    OpenMediaFile(std::path::PathBuf),
+    AddExternalSubtitle(std::path::PathBuf),
+    TogglePlayPause,
+    SeekRelative(i32),
+    SetVideoSpeed(f32),
+    FrameStep,
+    SetMuted(bool),
 }
