@@ -14,14 +14,16 @@ pub enum MusicTab {
     Artists,
     Songs,
     Genres,
+    Folders,
 }
 
 impl MusicTab {
-    pub const ALL: [MusicTab; 4] = [
+    pub const ALL: [MusicTab; 5] = [
         MusicTab::Albums,
         MusicTab::Artists,
         MusicTab::Songs,
         MusicTab::Genres,
+        MusicTab::Folders,
     ];
 
     pub fn label(self) -> &'static str {
@@ -30,6 +32,7 @@ impl MusicTab {
             Self::Artists => "Artists",
             Self::Songs => "Songs",
             Self::Genres => "Genres",
+            Self::Folders => "Folders",
         }
     }
 }
@@ -249,6 +252,74 @@ pub fn render_music(
                         });
                     });
                 ui.add_space(8.0);
+            }
+        }
+        MusicTab::Folders => {
+            use std::collections::BTreeMap;
+            use std::path::Path;
+
+            let mut by_folder: BTreeMap<String, Vec<&crate::model::Track>> = BTreeMap::new();
+            for track in &lib.tracks {
+                let folder_name = Path::new(&track.file_path)
+                    .parent()
+                    .and_then(|p| p.file_name())
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("Music Root")
+                    .to_owned();
+                by_folder.entry(folder_name).or_default().push(track);
+            }
+
+            if by_folder.is_empty() {
+                ui.label(
+                    RichText::new("No music folders scanned yet.")
+                        .font(typography::body(13.5))
+                        .color(t.text_muted),
+                );
+            } else {
+                for (folder_name, folder_tracks) in by_folder {
+                    egui::Frame::NONE
+                        .fill(t.card)
+                        .stroke(Stroke::new(1.0_f32, t.rule))
+                        .corner_radius(CornerRadius::same(10))
+                        .inner_margin(egui::Margin::symmetric(16, 12))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.vertical(|ui| {
+                                    ui.label(
+                                        RichText::new(&folder_name)
+                                            .font(typography::display(17.0))
+                                            .color(t.text),
+                                    );
+                                    ui.label(
+                                        RichText::new(format!("{} track(s)", folder_tracks.len()))
+                                            .font(typography::body(12.0))
+                                            .color(t.text_muted),
+                                    );
+                                });
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if let Some(first) = folder_tracks.first()
+                                            && ui
+                                                .add(
+                                                    egui::Button::new(
+                                                        RichText::new("▶ Play Folder")
+                                                            .font(typography::body(12.5))
+                                                            .color(t.on_accent),
+                                                    )
+                                                    .fill(t.accent)
+                                                    .corner_radius(CornerRadius::same(6)),
+                                                )
+                                                .clicked()
+                                        {
+                                            actions.push(UiAction::PlayTrack(first.id));
+                                        }
+                                    },
+                                );
+                            });
+                        });
+                    ui.add_space(8.0);
+                }
             }
         }
     }
