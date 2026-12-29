@@ -4,6 +4,8 @@ use crate::design::cards::paint_typographic_cover;
 use crate::design::typography;
 use crate::design::wash::paint_color_wash;
 use crate::model::{LibraryData, MusicPlayerState, RepeatMode, format_duration_secs};
+#[cfg(not(feature = "mock"))]
+use crate::player::mpv_gl::MpvAudioPlayer;
 use crate::theme::ThemeTokens;
 use crate::ui::{Screen, UiAction};
 
@@ -12,6 +14,7 @@ pub fn render_music_player(
     t: &ThemeTokens,
     lib: &LibraryData,
     mp: &mut MusicPlayerState,
+    #[cfg(not(feature = "mock"))] audio_mpv: Option<&MpvAudioPlayer>,
     actions: &mut Vec<UiAction>,
 ) {
     let current_id = mp
@@ -48,8 +51,18 @@ pub fn render_music_player(
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.toggle_value(&mut mp.show_eq, "10-Band EQ");
             ui.toggle_value(&mut mp.show_lyrics, "Synced Lyrics");
-            ui.toggle_value(&mut mp.gapless, "Gapless");
-            ui.toggle_value(&mut mp.replay_gain, "ReplayGain");
+            if ui.toggle_value(&mut mp.gapless, "Gapless").changed() {
+                #[cfg(not(feature = "mock"))]
+                if let Some(audio) = audio_mpv {
+                    audio.set_gapless(mp.gapless);
+                }
+            }
+            if ui.toggle_value(&mut mp.replay_gain, "ReplayGain").changed() {
+                #[cfg(not(feature = "mock"))]
+                if let Some(audio) = audio_mpv {
+                    audio.set_replay_gain(mp.replay_gain);
+                }
+            }
         });
     });
 
@@ -102,6 +115,10 @@ pub fn render_music_player(
                     .show_value(false);
                 if ui.add_sized([220.0, 18.0], slider).changed() {
                     mp.position_secs = pos.round() as u32;
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(audio) = audio_mpv {
+                        audio.seek_absolute(f64::from(pos));
+                    }
                 }
                 ui.label(
                     RichText::new(format_duration_secs(track.duration_secs))
@@ -135,6 +152,10 @@ pub fn render_music_player(
                     .clicked()
                 {
                     mp.playing = !mp.playing;
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(audio) = audio_mpv {
+                        audio.set_paused(!mp.playing);
+                    }
                 }
                 if ui.button("⏭").clicked() && !mp.queue_track_ids.is_empty() {
                     mp.current_index = (mp.current_index + 1) % mp.queue_track_ids.len();

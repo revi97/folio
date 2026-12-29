@@ -338,6 +338,10 @@ pub fn render_video_player(
                                     {
                                         vp.playing = false;
                                         vp.frame_step_count += 1;
+                                        #[cfg(not(feature = "mock"))]
+                                        if let Some(player) = mpv {
+                                            player.frame_step();
+                                        }
                                         vp.last_action_note =
                                             Some(format!("Stepped frame #{}", vp.frame_step_count));
                                         ui.close_menu();
@@ -353,12 +357,32 @@ pub fn render_video_player(
                                     {
                                         vp.ab_loop = match vp.ab_loop {
                                             AbLoopState::Off => {
+                                                #[cfg(not(feature = "mock"))]
+                                                if let Some(player) = mpv {
+                                                    player.set_ab_loop(
+                                                        Some(f64::from(vp.position_secs)),
+                                                        None,
+                                                    );
+                                                }
                                                 AbLoopState::PointA(vp.position_secs)
                                             }
                                             AbLoopState::PointA(a) => {
+                                                #[cfg(not(feature = "mock"))]
+                                                if let Some(player) = mpv {
+                                                    player.set_ab_loop(
+                                                        Some(f64::from(a)),
+                                                        Some(f64::from(vp.position_secs)),
+                                                    );
+                                                }
                                                 AbLoopState::Active(a, vp.position_secs)
                                             }
-                                            AbLoopState::Active(_, _) => AbLoopState::Off,
+                                            AbLoopState::Active(_, _) => {
+                                                #[cfg(not(feature = "mock"))]
+                                                if let Some(player) = mpv {
+                                                    player.set_ab_loop(None, None);
+                                                }
+                                                AbLoopState::Off
+                                            }
                                         };
                                         ui.close_menu();
                                     }
@@ -368,6 +392,15 @@ pub fn render_video_player(
                                         )
                                         .clicked()
                                     {
+                                        #[cfg(not(feature = "mock"))]
+                                        if let Some(player) = mpv
+                                            && let Some(path) = rfd::FileDialog::new()
+                                                .set_file_name("folio_screenshot.png")
+                                                .save_file()
+                                        {
+                                            let _ =
+                                                player.screenshot_to_file(&path.to_string_lossy());
+                                        }
                                         vp.last_action_note =
                                             Some("Saved frame screenshot.".to_owned());
                                         ui.close_menu();
@@ -386,10 +419,19 @@ pub fn render_video_player(
                                         vp.pip = !vp.pip;
                                         ui.close_menu();
                                     }
-                                    ui.checkbox(
-                                        &mut vp.hw_decode,
-                                        RichText::new("Hardware decoding").color(Color32::WHITE),
-                                    );
+                                    if ui
+                                        .checkbox(
+                                            &mut vp.hw_decode,
+                                            RichText::new("Hardware decoding")
+                                                .color(Color32::WHITE),
+                                        )
+                                        .changed()
+                                    {
+                                        #[cfg(not(feature = "mock"))]
+                                        if let Some(player) = mpv {
+                                            player.set_hwdec(vp.hw_decode);
+                                        }
+                                    }
                                 },
                             );
 

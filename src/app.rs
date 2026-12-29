@@ -378,6 +378,10 @@ impl FolioApp {
             }
             if i.key_pressed(Key::M) {
                 self.video_player.muted = !self.video_player.muted;
+                #[cfg(not(feature = "mock"))]
+                if let Some(player) = &self.mpv {
+                    player.set_muted(self.video_player.muted);
+                }
             }
             if i.key_pressed(Key::F) {
                 let is_fs = i.viewport().fullscreen.unwrap_or(false);
@@ -669,6 +673,55 @@ impl eframe::App for FolioApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.step_screenshots(ctx);
         self.step_proof_screenshot(ctx);
+
+        // Handle drag-and-drop media files
+        #[cfg(not(feature = "mock"))]
+        {
+            let dropped: Vec<PathBuf> = ctx.input(|i| {
+                i.raw
+                    .dropped_files
+                    .iter()
+                    .filter_map(|f| f.path.clone())
+                    .collect()
+            });
+            if let Some(path) = dropped.first() {
+                let ext = path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                let is_audio = matches!(
+                    ext.as_str(),
+                    "mp3" | "flac" | "m4a" | "aac" | "ogg" | "opus" | "wav" | "aiff"
+                );
+                let path_str = path.to_string_lossy();
+                if is_audio {
+                    if let Some(audio) = &self.audio_mpv {
+                        let _ = audio.load_file(&path_str);
+                        audio.set_paused(false);
+                        self.music_player.playing = true;
+                        self.active_screen = Screen::MusicPlayer;
+                    }
+                } else if let Some(player) = &self.mpv {
+                    let _ = player.load_file(&path_str);
+                    self.video_player.title = path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| "Video".to_owned());
+                    self.video_player.playing = true;
+                    self.active_screen = Screen::VideoPlayer;
+                }
+            }
+        }
+
+        // Sync live music playback position from audio_mpv
+        #[cfg(not(feature = "mock"))]
+        if self.music_player.playing
+            && let Some(audio) = &self.audio_mpv
+        {
+            let (pos, _) = audio.position_and_duration();
+            self.music_player.position_secs = pos.round() as u32;
+        }
 
         #[cfg(not(feature = "mock"))]
         if let Some(rx) = &self.scan_rx {
@@ -1089,6 +1142,8 @@ impl eframe::App for FolioApp {
                                 &tokens,
                                 &self.library,
                                 &mut self.music_player,
+                                #[cfg(not(feature = "mock"))]
+                                self.audio_mpv.as_ref(),
                                 &mut actions,
                             ),
                         }

@@ -277,6 +277,79 @@ impl MpvGlPlayer {
         }
     }
 
+    pub fn frame_step(&self) {
+        if let Ok(guard) = self.inner.lock() {
+            let args = [c"frame-step".as_ptr(), ptr::null()];
+            unsafe {
+                mpv_command(guard.handle, args.as_ptr());
+            }
+        }
+    }
+
+    pub fn set_muted(&self, muted: bool) {
+        if let Ok(guard) = self.inner.lock() {
+            let mut flag: c_int = i32::from(muted);
+            unsafe {
+                mpv_set_property(
+                    guard.handle,
+                    c"mute".as_ptr(),
+                    MPV_FORMAT_FLAG,
+                    (&raw mut flag).cast(),
+                );
+            }
+        }
+    }
+
+    pub fn set_hwdec(&self, enabled: bool) {
+        if let Ok(guard) = self.inner.lock() {
+            let val = if enabled { c"auto-safe" } else { c"no" };
+            unsafe {
+                mpv_set_option_string(guard.handle, c"hwdec".as_ptr(), val.as_ptr());
+            }
+        }
+    }
+
+    pub fn set_ab_loop(&self, a: Option<f64>, b: Option<f64>) {
+        if let Ok(guard) = self.inner.lock() {
+            let mut va = a.unwrap_or(-1.0);
+            let mut vb = b.unwrap_or(-1.0);
+            unsafe {
+                mpv_set_property(
+                    guard.handle,
+                    c"ab-loop-a".as_ptr(),
+                    MPV_FORMAT_DOUBLE,
+                    (&raw mut va).cast(),
+                );
+                mpv_set_property(
+                    guard.handle,
+                    c"ab-loop-b".as_ptr(),
+                    MPV_FORMAT_DOUBLE,
+                    (&raw mut vb).cast(),
+                );
+            }
+        }
+    }
+
+    pub fn screenshot_to_file(&self, out_path: &str) -> Result<(), String> {
+        let c_path = CString::new(out_path).map_err(|_| "Invalid path".to_owned())?;
+        let guard = self
+            .inner
+            .lock()
+            .map_err(|_| "MPV lock poisoned".to_owned())?;
+        let args = [
+            c"screenshot-to-file".as_ptr(),
+            c_path.as_ptr(),
+            c"subtitles".as_ptr(),
+            ptr::null(),
+        ];
+        let rc = unsafe { mpv_command(guard.handle, args.as_ptr()) };
+        if rc < 0 {
+            Err(format!("screenshot failed: {rc}"))
+        } else {
+            Ok(())
+        }
+    }
+
     pub fn position_and_duration(&self) -> (f64, f64) {
         let Ok(guard) = self.inner.lock() else {
             return (0.0, 0.0);
@@ -393,6 +466,61 @@ impl MpvAudioPlayer {
                     MPV_FORMAT_FLAG,
                     (&raw mut flag).cast(),
                 );
+            }
+        }
+    }
+
+    pub fn seek_absolute(&self, secs: f64) {
+        if let Ok(guard) = self.handle.lock() {
+            let mut val = secs;
+            unsafe {
+                mpv_set_property(
+                    guard.0,
+                    c"time-pos".as_ptr(),
+                    MPV_FORMAT_DOUBLE,
+                    (&raw mut val).cast(),
+                );
+            }
+        }
+    }
+
+    pub fn position_and_duration(&self) -> (f64, f64) {
+        let Ok(guard) = self.handle.lock() else {
+            return (0.0, 0.0);
+        };
+        let mut pos: f64 = 0.0;
+        let mut dur: f64 = 0.0;
+        unsafe {
+            mpv_get_property(
+                guard.0,
+                c"time-pos".as_ptr(),
+                MPV_FORMAT_DOUBLE,
+                (&raw mut pos).cast(),
+            );
+            mpv_get_property(
+                guard.0,
+                c"duration".as_ptr(),
+                MPV_FORMAT_DOUBLE,
+                (&raw mut dur).cast(),
+            );
+        }
+        (pos.max(0.0), dur.max(0.0))
+    }
+
+    pub fn set_replay_gain(&self, enabled: bool) {
+        if let Ok(guard) = self.handle.lock() {
+            let val = if enabled { c"track" } else { c"no" };
+            unsafe {
+                mpv_set_option_string(guard.0, c"replaygain".as_ptr(), val.as_ptr());
+            }
+        }
+    }
+
+    pub fn set_gapless(&self, enabled: bool) {
+        if let Ok(guard) = self.handle.lock() {
+            let val = if enabled { c"yes" } else { c"no" };
+            unsafe {
+                mpv_set_option_string(guard.0, c"gapless-audio".as_ptr(), val.as_ptr());
             }
         }
     }
