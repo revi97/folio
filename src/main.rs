@@ -12,6 +12,7 @@ mod scanner;
 mod stress;
 mod theme;
 mod ui;
+mod win_log;
 
 use std::path::PathBuf;
 
@@ -39,6 +40,8 @@ fn parse_args() -> CliArgs {
 }
 
 fn main() -> eframe::Result<()> {
+    win_log::init();
+
     #[cfg(not(feature = "mock"))]
     if std::env::args().any(|a| a == "--stress") {
         stress::run_stress_suite();
@@ -46,6 +49,10 @@ fn main() -> eframe::Result<()> {
     }
 
     let cli = parse_args();
+    win_log::log(&format!(
+        "Launching eframe (media_file={:?})",
+        cli.media_file
+    ));
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Folio")
@@ -54,9 +61,15 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
 
-    eframe::run_native(
+    let res = eframe::run_native(
         "Folio",
         native_options,
         Box::new(move |cc| Ok(Box::new(FolioApp::new(cc, cli)))),
-    )
+    );
+    if let Err(ref e) = res {
+        win_log::log(&format!("eframe exited with error: {e}"));
+    } else {
+        win_log::log("Folio exited cleanly");
+    }
+    res
 }

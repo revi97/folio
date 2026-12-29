@@ -153,7 +153,16 @@ impl FolioApp {
 
         #[cfg(not(feature = "mock"))]
         let (db, library, video_player, music_player, screen_state, scan_rx, artwork_rx) = {
-            let db = crate::db::Database::open(&crate::db::default_db_path()).ok();
+            let db = match crate::db::Database::open(&crate::db::default_db_path()) {
+                Ok(db) => {
+                    crate::win_log::log("Database opened successfully");
+                    Some(db)
+                }
+                Err(e) => {
+                    crate::win_log::log(&format!("Database open failed: {e}"));
+                    None
+                }
+            };
             let loaded = db.as_ref().and_then(|d| d.load_library().ok());
             let now_epoch = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -493,8 +502,14 @@ impl FolioApp {
     fn ensure_mpv(&mut self, ctx: &egui::Context) -> Option<&crate::player::mpv_gl::MpvGlPlayer> {
         if self.mpv.is_none() && self.mpv_error.is_none() {
             match crate::player::mpv_gl::MpvGlPlayer::new(ctx.clone()) {
-                Ok(p) => self.mpv = Some(p),
-                Err(e) => self.mpv_error = Some(e),
+                Ok(p) => {
+                    crate::win_log::log("MpvGlPlayer initialized");
+                    self.mpv = Some(p);
+                }
+                Err(e) => {
+                    crate::win_log::log(&format!("MpvGlPlayer init error: {e}"));
+                    self.mpv_error = Some(e);
+                }
             }
         }
         self.mpv.as_ref()
@@ -503,7 +518,15 @@ impl FolioApp {
     #[cfg(not(feature = "mock"))]
     fn ensure_audio_mpv(&mut self) -> Option<&crate::player::mpv_gl::MpvAudioPlayer> {
         if self.audio_mpv.is_none() {
-            self.audio_mpv = crate::player::mpv_gl::MpvAudioPlayer::new().ok();
+            match crate::player::mpv_gl::MpvAudioPlayer::new() {
+                Ok(a) => {
+                    crate::win_log::log("MpvAudioPlayer initialized");
+                    self.audio_mpv = Some(a);
+                }
+                Err(e) => {
+                    crate::win_log::log(&format!("MpvAudioPlayer init error: {e}"));
+                }
+            }
         }
         self.audio_mpv.as_ref()
     }
