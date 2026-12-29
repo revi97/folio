@@ -124,6 +124,8 @@ pub struct FolioApp {
     mpv_error: Option<String>,
     #[cfg(not(feature = "mock"))]
     scan_rx: Option<std::sync::mpsc::Receiver<LibraryData>>,
+    #[cfg(not(feature = "mock"))]
+    artwork_rx: Option<std::sync::mpsc::Receiver<(String, PathBuf)>>,
 }
 
 impl FolioApp {
@@ -264,6 +266,8 @@ impl FolioApp {
             mpv_error,
             #[cfg(not(feature = "mock"))]
             scan_rx,
+            #[cfg(not(feature = "mock"))]
+            artwork_rx: None,
         }
     }
 
@@ -596,6 +600,66 @@ impl eframe::App for FolioApp {
                         self.library.tracks.len()
                     );
                     self.scan_rx = None;
+
+                    // Load any cached thumbnails immediately and fetch missing ones in background
+                    let mut to_fetch = Vec::new();
+                    for show in &self.library.shows {
+                        if let Some(p) = crate::artwork::get_cached(
+                            crate::artwork::ArtworkKind::Video,
+                            &show.title,
+                        ) {
+                            crate::artwork::register_texture_from_path(ctx, &show.title, &p);
+                        } else {
+                            to_fetch.push((
+                                crate::artwork::ArtworkKind::Video,
+                                show.title.clone(),
+                                None,
+                            ));
+                        }
+                    }
+                    for film in &self.library.films {
+                        if let Some(p) = crate::artwork::get_cached(
+                            crate::artwork::ArtworkKind::Video,
+                            &film.title,
+                        ) {
+                            crate::artwork::register_texture_from_path(ctx, &film.title, &p);
+                        } else {
+                            to_fetch.push((
+                                crate::artwork::ArtworkKind::Video,
+                                film.title.clone(),
+                                None,
+                            ));
+                        }
+                    }
+                    for album in &self.library.albums {
+                        if let Some(p) = crate::artwork::get_cached(
+                            crate::artwork::ArtworkKind::Music,
+                            &album.title,
+                        ) {
+                            crate::artwork::register_texture_from_path(ctx, &album.title, &p);
+                        } else {
+                            to_fetch.push((
+                                crate::artwork::ArtworkKind::Music,
+                                album.title.clone(),
+                                Some(album.artist.clone()),
+                            ));
+                        }
+                    }
+                    if self.settings.download_artwork && !to_fetch.is_empty() {
+                        let (art_tx, art_rx) = std::sync::mpsc::channel();
+                        let ctx_clone = ctx.clone();
+                        std::thread::spawn(move || {
+                            for (kind, title, artist) in to_fetch {
+                                if let Some(path) =
+                                    crate::artwork::fetch_and_cache(kind, &title, artist.as_deref())
+                                {
+                                    let _ = art_tx.send((title, path));
+                                    ctx_clone.request_repaint();
+                                }
+                            }
+                        });
+                        self.artwork_rx = Some(art_rx);
+                    }
                 }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                     self.scan_rx = None;
@@ -603,6 +667,26 @@ impl eframe::App for FolioApp {
                 Err(std::sync::mpsc::TryRecvError::Empty) => {
                     ctx.request_repaint();
                 }
+            }
+        }
+
+        #[cfg(not(feature = "mock"))]
+        if let Some(rx) = &self.artwork_rx {
+            let mut disconnected = false;
+            loop {
+                match rx.try_recv() {
+                    Ok((title, path)) => {
+                        crate::artwork::register_texture_from_path(ctx, &title, &path);
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        disconnected = true;
+                        break;
+                    }
+                }
+            }
+            if disconnected {
+                self.artwork_rx = None;
             }
         }
 

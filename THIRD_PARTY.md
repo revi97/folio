@@ -14,5 +14,7 @@ All dependencies will be pinned in `Cargo.toml` and `Cargo.lock` and listed here
 - `libc = "=0.2.192"` — MIT / Apache-2.0
 - `lofty = "=0.22.4"` — MIT / Apache-2.0
 - `rfd = "=0.15.3"` — MIT
+- `serde_json = "=1.0.140"` — MIT / Apache-2.0
+- `ureq = "=2.12.1"` — MIT / Apache-2.0
 - `walkdir = "=2.5.0"` — Unlicense / MIT
 - `libmpv` — GPL-2.0+ / LGPL-2.1+ (system/bundled C library; LGPL build option for release)

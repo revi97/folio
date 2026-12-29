@@ -50,9 +50,25 @@ pub fn media_card(ui: &mut Ui, t: &ThemeTokens, width: f32, spec: CardSpec<'_>) 
     let shadow_rect = art_rect.translate(Vec2::new(0.0, if hovered { 4.0 } else { 2.0 }));
     painter.rect_filled(shadow_rect, CornerRadius::same(10), t.shadow);
 
-    // Artwork surface
+    // Artwork surface (fetched thumbnail if available, otherwise generated typographic paper cover)
     let rounding = CornerRadius::same(8);
-    paint_typographic_cover(painter, art_rect, rounding, spec.title, spec.cover_color, t);
+    #[cfg(not(feature = "mock"))]
+    let drew_art = if let Some(tex_id) = crate::artwork::lookup_texture(ui.ctx(), spec.title) {
+        painter.image(
+            tex_id,
+            art_rect,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::WHITE,
+        );
+        true
+    } else {
+        false
+    };
+    #[cfg(feature = "mock")]
+    let drew_art = false;
+    if !drew_art {
+        paint_typographic_cover(painter, art_rect, rounding, spec.title, spec.cover_color, t);
+    }
 
     // Thin border (accent on hover)
     let border_stroke = if hovered {

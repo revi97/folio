@@ -1,4 +1,6 @@
 mod app;
+#[cfg(not(feature = "mock"))]
+mod artwork;
 mod design;
 mod model;
 mod player;
