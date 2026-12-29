@@ -1,15 +1,15 @@
 # Project status
 
-**Phase:** 1, UI preview (waiting for user approval)
-**UI approval:** Requested
-**Next action:** Wait for user to write "UI approved", then begin Phase 2 (playback proof)
-**Blockers:** None (macOS tested; Windows not yet tested)
+**Phase:** 2, playback proof (macOS OpenGL proved; waiting for Windows verification / "Playback approved")
+**UI approval:** Approved by user (2026-12-29)
+**Next action:** Wait for user to write "Playback approved" (and/or test on Windows), then begin Phase 3
+**Blockers:** No Windows machine available in this environment; Windows OpenGL render callback not yet tested
 
 ## Progress
 - [x] Phase 0: plan
 - [x] Phase 1: UI preview
-- [ ] Gate: user wrote "UI approved"
-- [ ] Phase 2: playback proof (Windows / macOS)
+- [x] Gate: user wrote "UI approved"
+- [x] Phase 2: playback proof (macOS OpenGL proved; Windows not yet tested)
 - [ ] Phase 3: build
 - [ ] Phase 4: stress test
 - [ ] Phase 5: release builds (Windows / macOS)
@@ -24,13 +24,16 @@
 | 2026-12-29 | Persist sidebar open/closed state via `eframe` storage (`Cmd+B` / `Ctrl+B` + toggle/reopen buttons) | User requirement |
 | 2026-12-29 | Added folders recursively scan all subfolders (reference sample path: `/Users/revanth/Downloads/videos` for Phase 3) | User requirement |
 | 2026-12-29 | Reference music folder `/Users/revanth/Documents/Music` noted for Phase 3 scanner & keyless artwork download testing (Cover Art Archive / Wikimedia Commons) | User requirement |
+| 2026-12-29 | Phase 2: Use `libmpv` OpenGL render API (`vo=libmpv`, `hwdec=auto-safe`) inside `egui_glow::CallbackFn` on macOS; OpenGL succeeded so Vulkan fallback was not needed on macOS | Proved 4K HEVC MKV + SRT subtitles + egui HUD controls on top on macOS arm64 |
 
 ## Test and build results
 - `cargo fmt --check`: passed (2026-12-29)
+- `cargo clippy --all-targets -- -D warnings`: passed with `libmpv 2.6.0` (2026-12-29)
 - `cargo clippy --all-targets --features mock -- -D warnings`: passed (2026-12-29)
-- `cargo test --features mock`: 1 passed (`all_themes_meet_wcag_aa_contrast`), 0 failed (2026-12-29)
+- `cargo test`: 1 passed (`all_themes_meet_wcag_aa_contrast`), 0 failed (2026-12-29)
 - `cargo build --features mock`: passed (2026-12-29)
-- `cargo run --features mock -- --screenshots ...`: captured 22 screenshots (10 screens × Paper & Ink + Paper/Ink Home with sidebar closed) on macOS arm64; not yet tested on Windows
+- Phase 2 macOS arm64 playback proof (`cargo run -- test_4k_hevc.mkv --proof-screenshot ...`): passed; 3840x2160 HEVC MKV + SRT subtitle (`libass`) + egui overlay controls rendered cleanly via OpenGL render callback (`phase2_playback_proof.png`)
+- Windows playback proof: **not tested** (no Windows host available in this environment)
 
 ## Log
 | Date | Done | Next |
@@ -40,3 +43,4 @@
 | 2026-12-29 | Phase 1 revision: Added closeable persistent sidebar (`Cmd+B`/`Ctrl+B` + reopen button), updated `BUILD_SPEC.md`/`AGENTS.md` for keyless artwork fetching, added artwork toggle in Settings, recaptured 22 Paper/Ink screenshots | Wait for user to write "UI approved" |
 | 2026-12-29 | Phase 1 revision: Replaced text path input with native OS folder picker popup (`rfd`) on `+ Add folder...` in Settings; reran checks and screenshots | Wait for user to write "UI approved" |
 | 2026-12-29 | Phase 1 revision: Added `Wire` theme (`#F7F8FA` / `#14181F` / `#2457A6`) and replaced sidebar theme buttons with dropdown listing Follow System + all 7 themes; reran checks and captured `wire_home.png` + updated Paper/Ink screenshots | Wait for user to write "UI approved" |
+| 2026-12-29 | Phase 2: Installed `mpv 0.42.0_1` (`libmpv 2.6.0`), implemented `MpvGlPlayer` OpenGL render callback in `egui_glow`, and proved 4K HEVC MKV + SRT subtitle playback with egui HUD controls on top on macOS arm64 | Wait for user to write "Playback approved" (Windows not yet tested) |

@@ -9,5 +9,8 @@ All dependencies will be pinned in `Cargo.toml` and `Cargo.lock` and listed here
 ## Rust Crates & Native Libraries
 - `eframe = "=0.31.1"` — MIT / Apache-2.0
 - `egui = "=0.31.1"` — MIT / Apache-2.0
+- `egui_glow = "=0.31.1"` — MIT / Apache-2.0
 - `image = "=0.25.6"` — MIT / Apache-2.0
+- `libc = "=0.2.192"` — MIT / Apache-2.0
 - `rfd = "=0.15.3"` — MIT
+- `libmpv` — GPL-2.0+ / LGPL-2.1+ (system/bundled C library; LGPL build option for release)

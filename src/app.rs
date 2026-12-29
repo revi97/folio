@@ -17,6 +17,21 @@ use crate::ui::{DetailTarget, Screen, UiAction};
 const SIDEBAR_OPEN_KEY: &str = "folio.sidebar_open";
 
 #[derive(Debug, Clone)]
+pub struct CliArgs {
+    pub screenshot_dir: Option<PathBuf>,
+    #[cfg_attr(feature = "mock", allow(dead_code))]
+    pub media_file: Option<PathBuf>,
+    pub proof_screenshot: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone)]
+struct ProofScreenshotPlan {
+    out_path: PathBuf,
+    wait_frames: u8,
+    requested: bool,
+}
+
+#[derive(Debug, Clone)]
 struct ScreenshotStep {
     theme: ThemeId,
     screen: Screen,
@@ -100,10 +115,15 @@ pub struct FolioApp {
     settings: SettingsState,
     last_applied_theme: Option<ThemeId>,
     screenshot_plan: Option<ScreenshotPlan>,
+    proof_screenshot: Option<ProofScreenshotPlan>,
+    #[cfg(not(feature = "mock"))]
+    mpv: Option<crate::player::mpv_gl::MpvGlPlayer>,
+    #[cfg(not(feature = "mock"))]
+    mpv_error: Option<String>,
 }
 
 impl FolioApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, screenshot_dir: Option<PathBuf>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, cli: CliArgs) -> Self {
         typography::install_fonts(&cc.egui_ctx);
 
         #[cfg(feature = "mock")]
@@ -129,16 +149,50 @@ impl FolioApp {
             ScreenState::Empty,
         );
 
-        let screenshot_plan = screenshot_dir.map(ScreenshotPlan::new);
+        let screenshot_plan = cli.screenshot_dir.map(ScreenshotPlan::new);
+        let proof_screenshot = cli.proof_screenshot.map(|out_path| ProofScreenshotPlan {
+            out_path,
+            wait_frames: 45,
+            requested: false,
+        });
         let sidebar_open = cc
             .storage
             .and_then(|s| eframe::get_value::<bool>(s, SIDEBAR_OPEN_KEY))
             .unwrap_or(true);
 
+        #[cfg(not(feature = "mock"))]
+        let (mpv, mpv_error, active_screen, video_player) = {
+            match crate::player::mpv_gl::MpvGlPlayer::new(cc.egui_ctx.clone()) {
+                Ok(player) => {
+                    let mut vp = video_player;
+                    let mut screen = Screen::Home;
+                    if let Some(media) = &cli.media_file {
+                        let path_str = media.to_string_lossy();
+                        if let Err(err) = player.load_file(&path_str) {
+                            vp.last_action_note = Some(err);
+                        } else {
+                            vp.title = media
+                                .file_name()
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_else(|| "Video".to_owned());
+                            vp.subtitle = "libmpv OpenGL render callback • 4K HEVC MKV".to_owned();
+                            vp.playing = true;
+                            screen = Screen::VideoPlayer;
+                        }
+                    }
+                    (Some(player), None, screen, vp)
+                }
+                Err(err) => (None, Some(err), Screen::Home, video_player),
+            }
+        };
+
+        #[cfg(feature = "mock")]
+        let active_screen = Screen::Home;
+
         Self {
             theme_mode: ThemeMode::default(),
             sidebar_open,
-            active_screen: Screen::Home,
+            active_screen,
             detail: None,
             screen_state,
             library,
@@ -155,6 +209,11 @@ impl FolioApp {
             settings: SettingsState::default(),
             last_applied_theme: None,
             screenshot_plan,
+            proof_screenshot,
+            #[cfg(not(feature = "mock"))]
+            mpv,
+            #[cfg(not(feature = "mock"))]
+            mpv_error,
         }
     }
 
@@ -368,6 +427,50 @@ impl FolioApp {
             ctx.request_repaint();
         }
     }
+
+    fn step_proof_screenshot(&mut self, ctx: &egui::Context) {
+        let Some(plan) = self.proof_screenshot.as_mut() else {
+            return;
+        };
+        if plan.wait_frames > 0 {
+            plan.wait_frames -= 1;
+            ctx.request_repaint();
+            return;
+        }
+        if !plan.requested {
+            plan.requested = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
+            ctx.request_repaint();
+            return;
+        }
+        let captured = ctx.input(|i| {
+            i.events.iter().find_map(|ev| {
+                if let egui::Event::Screenshot { image, .. } = ev {
+                    Some(image.clone())
+                } else {
+                    None
+                }
+            })
+        });
+        if let Some(img) = captured {
+            if let Some(parent) = plan.out_path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let rgba: Vec<u8> = img
+                .pixels
+                .iter()
+                .flat_map(|c| [c.r(), c.g(), c.b(), c.a()])
+                .collect();
+            let _ = image::save_buffer(
+                &plan.out_path,
+                &rgba,
+                img.width() as u32,
+                img.height() as u32,
+                image::ColorType::Rgba8,
+            );
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
 }
 
 impl eframe::App for FolioApp {
@@ -377,6 +480,7 @@ impl eframe::App for FolioApp {
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.step_screenshots(ctx);
+        self.step_proof_screenshot(ctx);
 
         let tokens = self.theme_mode.resolve(ctx);
         if self.last_applied_theme != Some(tokens.id) {
@@ -455,6 +559,10 @@ impl eframe::App for FolioApp {
                         ui,
                         &tokens,
                         &mut self.video_player,
+                        #[cfg(not(feature = "mock"))]
+                        self.mpv.as_ref(),
+                        #[cfg(not(feature = "mock"))]
+                        self.mpv_error.as_deref(),
                         &mut actions,
                     );
                     return;

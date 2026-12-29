@@ -1,25 +1,37 @@
 mod app;
 mod design;
 mod model;
+mod player;
 mod theme;
 mod ui;
 
 use std::path::PathBuf;
 
-use app::FolioApp;
+use app::{CliArgs, FolioApp};
 
-fn parse_screenshot_dir() -> Option<PathBuf> {
+fn parse_args() -> CliArgs {
+    let mut screenshot_dir = None;
+    let mut media_file = None;
+    let mut proof_screenshot = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         if arg == "--screenshots" {
-            return args.next().map(PathBuf::from);
+            screenshot_dir = args.next().map(PathBuf::from);
+        } else if arg == "--proof-screenshot" {
+            proof_screenshot = args.next().map(PathBuf::from);
+        } else if !arg.starts_with('-') && media_file.is_none() {
+            media_file = Some(PathBuf::from(arg));
         }
     }
-    None
+    CliArgs {
+        screenshot_dir,
+        media_file,
+        proof_screenshot,
+    }
 }
 
 fn main() -> eframe::Result<()> {
-    let screenshot_dir = parse_screenshot_dir();
+    let cli = parse_args();
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Folio")
@@ -31,6 +43,6 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "Folio",
         native_options,
-        Box::new(move |cc| Ok(Box::new(FolioApp::new(cc, screenshot_dir)))),
+        Box::new(move |cc| Ok(Box::new(FolioApp::new(cc, cli)))),
     )
 }

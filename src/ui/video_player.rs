@@ -2,6 +2,8 @@ use egui::{Align2, Color32, CornerRadius, Pos2, Rect, RichText, Stroke, Ui};
 
 use crate::design::typography;
 use crate::model::{AbLoopState, VideoPlayerState, format_duration_secs};
+#[cfg(not(feature = "mock"))]
+use crate::player::mpv_gl::MpvGlPlayer;
 use crate::theme::ThemeTokens;
 use crate::ui::{Screen, UiAction};
 
@@ -9,6 +11,8 @@ pub fn render_video_player(
     ui: &mut Ui,
     t: &ThemeTokens,
     vp: &mut VideoPlayerState,
+    #[cfg(not(feature = "mock"))] mpv: Option<&MpvGlPlayer>,
+    #[cfg(not(feature = "mock"))] mpv_error: Option<&str>,
     actions: &mut Vec<UiAction>,
 ) {
     let available = ui.available_rect_before_wrap();
@@ -18,59 +22,96 @@ pub fn render_video_player(
     let stage_bg = Color32::from_rgb(12, 13, 16);
     painter.rect_filled(available, CornerRadius::same(10), stage_bg);
 
-    // Subtle widescreen frame simulation (16:9 / 1.66:1)
-    let aspect_w = (available.width() * 0.92).min(available.height() * 1.66);
-    let aspect_h = aspect_w / 1.66;
-    let video_rect = Rect::from_center_size(available.center(), egui::vec2(aspect_w, aspect_h));
-    painter.rect_filled(
-        video_rect,
-        CornerRadius::same(4),
-        Color32::from_rgb(24, 20, 18),
-    );
-    painter.rect_stroke(
-        video_rect,
-        CornerRadius::same(4),
-        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 28)),
-        egui::StrokeKind::Inside,
-    );
-
-    // Mock cinema frame content + subtitle preview
-    painter.text(
-        video_rect.center() - egui::vec2(0.0, 18.0),
-        Align2::CENTER_CENTER,
-        &vp.title,
-        typography::display(28.0),
-        Color32::from_rgba_unmultiplied(244, 239, 230, 210),
-    );
-    painter.text(
-        video_rect.center() + egui::vec2(0.0, 14.0),
-        Align2::CENTER_CENTER,
-        format!(
-            "Mock Video Surface ({}) • {}",
-            vp.aspect_ratio,
-            if vp.hw_decode {
-                "HW Decode"
-            } else {
-                "SW Decode"
+    #[cfg(not(feature = "mock"))]
+    {
+        if let Some(player) = mpv {
+            let (pos, dur) = player.position_and_duration();
+            if dur > 0.0 {
+                vp.position_secs = pos.round() as u32;
+                vp.duration_secs = dur.round() as u32;
             }
-        ),
-        typography::body(13.0),
-        Color32::from_rgba_unmultiplied(232, 227, 216, 140),
-    );
-
-    if vp.subtitle_tracks[vp.subtitle_track] != "Off" {
-        let sub_y = if vp.show_controls {
-            video_rect.bottom() - 156.0
+            let player_cb = player.clone();
+            let cb = egui_glow::CallbackFn::new(move |info, glow_painter| {
+                let fbo = glow_painter
+                    .intermediate_fbo()
+                    .map(|f| f.0.get() as std::ffi::c_int)
+                    .unwrap_or(0);
+                let [w, h] = info.screen_size_px;
+                player_cb.render_into_fbo(fbo, w as std::ffi::c_int, h as std::ffi::c_int);
+            });
+            painter.add(egui::PaintCallback {
+                rect: available,
+                callback: std::sync::Arc::new(cb),
+            });
         } else {
-            video_rect.bottom() - 36.0
-        };
-        painter.text(
-            Pos2::new(video_rect.center().x, sub_y),
-            Align2::CENTER_CENTER,
-            "\"He remembers those vanished years.\"",
-            typography::body(17.0),
-            Color32::from_rgb(252, 248, 238),
+            let msg = mpv_error.unwrap_or("libmpv OpenGL context unavailable");
+            painter.text(
+                available.center(),
+                Align2::CENTER_CENTER,
+                msg,
+                typography::body(15.0),
+                t.error,
+            );
+        }
+        let _ = (Pos2::ZERO, Rect::NOTHING);
+    }
+
+    #[cfg(feature = "mock")]
+    {
+        // Subtle widescreen frame simulation (16:9 / 1.66:1)
+        let aspect_w = (available.width() * 0.92).min(available.height() * 1.66);
+        let aspect_h = aspect_w / 1.66;
+        let video_rect = Rect::from_center_size(available.center(), egui::vec2(aspect_w, aspect_h));
+        painter.rect_filled(
+            video_rect,
+            CornerRadius::same(4),
+            Color32::from_rgb(24, 20, 18),
         );
+        painter.rect_stroke(
+            video_rect,
+            CornerRadius::same(4),
+            Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 28)),
+            egui::StrokeKind::Inside,
+        );
+
+        // Mock cinema frame content + subtitle preview
+        painter.text(
+            video_rect.center() - egui::vec2(0.0, 18.0),
+            Align2::CENTER_CENTER,
+            &vp.title,
+            typography::display(28.0),
+            Color32::from_rgba_unmultiplied(244, 239, 230, 210),
+        );
+        painter.text(
+            video_rect.center() + egui::vec2(0.0, 14.0),
+            Align2::CENTER_CENTER,
+            format!(
+                "Mock Video Surface ({}) • {}",
+                vp.aspect_ratio,
+                if vp.hw_decode {
+                    "HW Decode"
+                } else {
+                    "SW Decode"
+                }
+            ),
+            typography::body(13.0),
+            Color32::from_rgba_unmultiplied(232, 227, 216, 140),
+        );
+
+        if vp.subtitle_tracks[vp.subtitle_track] != "Off" {
+            let sub_y = if vp.show_controls {
+                video_rect.bottom() - 156.0
+            } else {
+                video_rect.bottom() - 36.0
+            };
+            painter.text(
+                Pos2::new(video_rect.center().x, sub_y),
+                Align2::CENTER_CENTER,
+                "\"He remembers those vanished years.\"",
+                typography::body(17.0),
+                Color32::from_rgb(252, 248, 238),
+            );
+        }
     }
 
     // Top HUD bar
@@ -176,6 +217,10 @@ pub fn render_video_player(
                     let resp = ui.add(slider);
                     if resp.changed() {
                         vp.position_secs = pos.round() as u32;
+                        #[cfg(not(feature = "mock"))]
+                        if let Some(player) = mpv {
+                            player.seek_absolute(f64::from(pos));
+                        }
                     }
                     if resp.hovered() {
                         resp.on_hover_text(format!(
@@ -207,13 +252,25 @@ pub fn render_video_player(
                         .clicked()
                     {
                         vp.playing = !vp.playing;
+                        #[cfg(not(feature = "mock"))]
+                        if let Some(player) = mpv {
+                            player.set_paused(!vp.playing);
+                        }
                     }
 
                     if ui.button("⏮ -10s").clicked() {
                         vp.position_secs = vp.position_secs.saturating_sub(10);
+                        #[cfg(not(feature = "mock"))]
+                        if let Some(player) = mpv {
+                            player.seek_absolute(f64::from(vp.position_secs));
+                        }
                     }
                     if ui.button("+10s ⏭").clicked() {
                         vp.position_secs = (vp.position_secs + 10).min(vp.duration_secs);
+                        #[cfg(not(feature = "mock"))]
+                        if let Some(player) = mpv {
+                            player.seek_absolute(f64::from(vp.position_secs));
+                        }
                     }
                     if ui.button("Frame +1").clicked() {
                         vp.playing = false;
@@ -228,7 +285,15 @@ pub fn render_video_player(
                         .width(72.0)
                         .show_ui(ui, |ui| {
                             for s in [0.25, 0.5, 1.0, 1.25, 1.5, 2.0, 4.0] {
-                                ui.selectable_value(&mut vp.speed, s, format!("{s:.2}x"));
+                                if ui
+                                    .selectable_value(&mut vp.speed, s, format!("{s:.2}x"))
+                                    .clicked()
+                                {
+                                    #[cfg(not(feature = "mock"))]
+                                    if let Some(player) = mpv {
+                                        player.set_speed(f64::from(s));
+                                    }
+                                }
                             }
                         });
 
