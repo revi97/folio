@@ -44,6 +44,7 @@ pub fn mock_library() -> LibraryData {
     let films = vec![
         Film {
             id: 1,
+            file_path: String::new(),
             title: "In the Mood for Love".to_owned(),
             year: 2000,
             director: "Wong Kar-wai".to_owned(),
@@ -58,6 +59,7 @@ pub fn mock_library() -> LibraryData {
         },
         Film {
             id: 2,
+            file_path: String::new(),
             title: "Paris, Texas".to_owned(),
             year: 1984,
             director: "Wim Wenders".to_owned(),
@@ -72,6 +74,7 @@ pub fn mock_library() -> LibraryData {
         },
         Film {
             id: 3,
+            file_path: String::new(),
             title: "Stalker".to_owned(),
             year: 1979,
             director: "Andrei Tarkovsky".to_owned(),
@@ -86,6 +89,7 @@ pub fn mock_library() -> LibraryData {
         },
         Film {
             id: 4,
+            file_path: String::new(),
             title: "Spirited Away".to_owned(),
             year: 2001,
             director: "Hayao Miyazaki".to_owned(),
@@ -100,6 +104,7 @@ pub fn mock_library() -> LibraryData {
         },
         Film {
             id: 5,
+            file_path: String::new(),
             title: "Blade Runner 2049".to_owned(),
             year: 2017,
             director: "Denis Villeneuve".to_owned(),
@@ -114,6 +119,7 @@ pub fn mock_library() -> LibraryData {
         },
         Film {
             id: 6,
+            file_path: String::new(),
             title: "Portrait of a Lady on Fire".to_owned(),
             year: 2019,
             director: "Céline Sciamma".to_owned(),
@@ -128,6 +134,7 @@ pub fn mock_library() -> LibraryData {
         },
         Film {
             id: 7,
+            file_path: String::new(),
             title: "The Umbrellas of Cherbourg".to_owned(),
             year: 1964,
             director: "Jacques Demy".to_owned(),
@@ -157,6 +164,7 @@ pub fn mock_library() -> LibraryData {
                     episodes: vec![
                         Episode {
                             id: 1001,
+            file_path: String::new(),
                             season_num: 1,
                             episode_num: 1,
                             title: "Good News About Hell".to_owned(),
@@ -167,6 +175,7 @@ pub fn mock_library() -> LibraryData {
                         },
                         Episode {
                             id: 1002,
+            file_path: String::new(),
                             season_num: 1,
                             episode_num: 2,
                             title: "Half Loop".to_owned(),
@@ -177,6 +186,7 @@ pub fn mock_library() -> LibraryData {
                         },
                         Episode {
                             id: 1003,
+            file_path: String::new(),
                             season_num: 1,
                             episode_num: 3,
                             title: "In Perpetuity".to_owned(),
@@ -187,6 +197,7 @@ pub fn mock_library() -> LibraryData {
                         },
                         Episode {
                             id: 1004,
+            file_path: String::new(),
                             season_num: 1,
                             episode_num: 4,
                             title: "The You You Are".to_owned(),
@@ -201,6 +212,7 @@ pub fn mock_library() -> LibraryData {
                     number: 2,
                     episodes: vec![Episode {
                         id: 1005,
+            file_path: String::new(),
                         season_num: 2,
                         episode_num: 1,
                         title: "Hello, Ms. Cobel".to_owned(),
@@ -225,6 +237,7 @@ pub fn mock_library() -> LibraryData {
                 episodes: vec![
                     Episode {
                         id: 1010,
+            file_path: String::new(),
                         season_num: 1,
                         episode_num: 1,
                         title: "Islands".to_owned(),
@@ -235,6 +248,7 @@ pub fn mock_library() -> LibraryData {
                     },
                     Episode {
                         id: 1011,
+            file_path: String::new(),
                         season_num: 1,
                         episode_num: 2,
                         title: "Mountains".to_owned(),
@@ -258,6 +272,7 @@ pub fn mock_library() -> LibraryData {
                 number: 1,
                 episodes: vec![Episode {
                     id: 1020,
+            file_path: String::new(),
                     season_num: 1,
                     episode_num: 1,
                     title: "Pilot".to_owned(),
@@ -273,6 +288,7 @@ pub fn mock_library() -> LibraryData {
     let tracks = vec![
         Track {
             id: 2001,
+            file_path: String::new(),
             title: "Blue in Green".to_owned(),
             artist: "Miles Davis".to_owned(),
             album: "Kind of Blue".to_owned(),
@@ -296,6 +312,7 @@ pub fn mock_library() -> LibraryData {
         },
         Track {
             id: 2002,
+            file_path: String::new(),
             title: "So What".to_owned(),
             artist: "Miles Davis".to_owned(),
             album: "Kind of Blue".to_owned(),
@@ -310,6 +327,7 @@ pub fn mock_library() -> LibraryData {
         },
         Track {
             id: 2003,
+            file_path: String::new(),
             title: "Köln, January 24, 1975, Part I".to_owned(),
             artist: "Keith Jarrett".to_owned(),
             album: "The Köln Concert".to_owned(),
@@ -324,6 +342,7 @@ pub fn mock_library() -> LibraryData {
         },
         Track {
             id: 2004,
+            file_path: String::new(),
             title: "An Ending (Ascent)".to_owned(),
             artist: "Brian Eno".to_owned(),
             album: "Apollo: Atmospheres and Soundtracks".to_owned(),
@@ -342,6 +361,7 @@ pub fn mock_library() -> LibraryData {
         },
         Track {
             id: 2005,
+            file_path: String::new(),
             title: "Nuvole Bianche".to_owned(),
             artist: "Ludovico Einaudi".to_owned(),
             album: "Una Mattina".to_owned(),
@@ -356,6 +376,7 @@ pub fn mock_library() -> LibraryData {
         },
         Track {
             id: 2006,
+            file_path: String::new(),
             title: "Everything In Its Right Place".to_owned(),
             artist: "Radiohead".to_owned(),
             album: "Kid A".to_owned(),

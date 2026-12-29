@@ -329,3 +329,71 @@ impl MpvGlPlayer {
         }
     }
 }
+
+/// Headless audio-only libmpv player for music playback while browsing.
+#[derive(Clone)]
+pub struct MpvAudioPlayer {
+    handle: Arc<Mutex<AudioHandle>>,
+}
+
+struct AudioHandle(*mut mpv_handle);
+unsafe impl Send for AudioHandle {}
+unsafe impl Sync for AudioHandle {}
+
+impl Drop for AudioHandle {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe { mpv_terminate_destroy(self.0) };
+        }
+    }
+}
+
+impl MpvAudioPlayer {
+    pub fn new() -> Result<Self, String> {
+        unsafe {
+            let handle = mpv_create();
+            if handle.is_null() {
+                return Err("mpv_create() returned null".to_owned());
+            }
+            mpv_set_option_string(handle, c"vid".as_ptr(), c"no".as_ptr());
+            mpv_set_option_string(handle, c"vo".as_ptr(), c"null".as_ptr());
+            let rc = mpv_initialize(handle);
+            if rc < 0 {
+                mpv_terminate_destroy(handle);
+                return Err(format!("mpv_initialize audio failed: {rc}"));
+            }
+            Ok(Self {
+                handle: Arc::new(Mutex::new(AudioHandle(handle))),
+            })
+        }
+    }
+
+    pub fn load_file(&self, path: &str) -> Result<(), String> {
+        let c_path = CString::new(path).map_err(|_| "Invalid audio path".to_owned())?;
+        let guard = self
+            .handle
+            .lock()
+            .map_err(|_| "Audio lock poisoned".to_owned())?;
+        let args = [c"loadfile".as_ptr(), c_path.as_ptr(), ptr::null()];
+        let rc = unsafe { mpv_command(guard.0, args.as_ptr()) };
+        if rc < 0 {
+            Err(format!("mpv audio loadfile failed: {rc}"))
+        } else {
+            Ok(())
+        }
+    }
+
+    pub fn set_paused(&self, paused: bool) {
+        if let Ok(guard) = self.handle.lock() {
+            let mut flag: c_int = i32::from(paused);
+            unsafe {
+                mpv_set_property(
+                    guard.0,
+                    c"pause".as_ptr(),
+                    MPV_FORMAT_FLAG,
+                    (&raw mut flag).cast(),
+                );
+            }
+        }
+    }
+}

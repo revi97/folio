@@ -33,6 +33,8 @@ pub struct FolderEntry {
 #[derive(Debug, Clone)]
 pub struct Film {
     pub id: u64,
+    #[cfg_attr(feature = "mock", allow(dead_code))]
+    pub file_path: String,
     pub title: String,
     pub year: u16,
     pub director: String,
@@ -49,6 +51,8 @@ pub struct Film {
 #[derive(Debug, Clone)]
 pub struct Episode {
     pub id: u64,
+    #[cfg_attr(feature = "mock", allow(dead_code))]
+    pub file_path: String,
     pub season_num: u16,
     pub episode_num: u16,
     pub title: String,
@@ -80,6 +84,7 @@ pub struct Show {
 #[derive(Debug, Clone)]
 pub struct Track {
     pub id: u64,
+    pub file_path: String,
     pub title: String,
     pub artist: String,
     pub album: String,

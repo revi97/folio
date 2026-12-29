@@ -2,6 +2,8 @@ mod app;
 mod design;
 mod model;
 mod player;
+#[cfg(not(feature = "mock"))]
+mod scanner;
 mod theme;
 mod ui;
 

@@ -113,13 +113,17 @@ pub struct FolioApp {
     playlist_note: Option<String>,
     search_query: String,
     settings: SettingsState,
-    last_applied_theme: Option<ThemeId>,
+    last_applied_theme: Option<(ThemeId, bool)>,
     screenshot_plan: Option<ScreenshotPlan>,
     proof_screenshot: Option<ProofScreenshotPlan>,
     #[cfg(not(feature = "mock"))]
     mpv: Option<crate::player::mpv_gl::MpvGlPlayer>,
     #[cfg(not(feature = "mock"))]
+    audio_mpv: Option<crate::player::mpv_gl::MpvAudioPlayer>,
+    #[cfg(not(feature = "mock"))]
     mpv_error: Option<String>,
+    #[cfg(not(feature = "mock"))]
+    scan_rx: Option<std::sync::mpsc::Receiver<LibraryData>>,
 }
 
 impl FolioApp {
@@ -135,19 +139,58 @@ impl FolioApp {
         );
 
         #[cfg(not(feature = "mock"))]
-        let (library, video_player, music_player, screen_state) = (
-            LibraryData {
-                folders: Vec::new(),
-                films: Vec::new(),
-                shows: Vec::new(),
-                albums: Vec::new(),
-                tracks: Vec::new(),
-                playlists: Vec::new(),
-            },
-            default_video_state(),
-            default_music_state(),
-            ScreenState::Empty,
-        );
+        let (library, video_player, music_player, screen_state, scan_rx) = {
+            let mut folders = Vec::new();
+            for (path, kind) in [
+                (
+                    "/Users/revanth/Downloads/videos",
+                    crate::model::FolderKind::Video,
+                ),
+                (
+                    "/Users/revanth/Documents/Music",
+                    crate::model::FolderKind::Music,
+                ),
+            ] {
+                if std::path::Path::new(path).exists() {
+                    folders.push(crate::model::FolderEntry {
+                        path: path.to_owned(),
+                        kind,
+                        excluded: false,
+                        item_count: 0,
+                        last_scan: "Scanning...".to_owned(),
+                        offline: false,
+                    });
+                }
+            }
+            let (tx, rx) = std::sync::mpsc::channel();
+            let scan_folders_input = folders.clone();
+            let ctx_clone = cc.egui_ctx.clone();
+            std::thread::spawn(move || {
+                let mut f = scan_folders_input;
+                let data = crate::scanner::scan_folders(&mut f);
+                let _ = tx.send(data);
+                ctx_clone.request_repaint();
+            });
+            let init_state = if folders.is_empty() {
+                ScreenState::Empty
+            } else {
+                ScreenState::Scanning
+            };
+            (
+                LibraryData {
+                    folders,
+                    films: Vec::new(),
+                    shows: Vec::new(),
+                    albums: Vec::new(),
+                    tracks: Vec::new(),
+                    playlists: Vec::new(),
+                },
+                default_video_state(),
+                default_music_state(),
+                init_state,
+                Some(rx),
+            )
+        };
 
         let screenshot_plan = cli.screenshot_dir.map(ScreenshotPlan::new);
         let proof_screenshot = cli.proof_screenshot.map(|out_path| ProofScreenshotPlan {
@@ -186,6 +229,9 @@ impl FolioApp {
             }
         };
 
+        #[cfg(not(feature = "mock"))]
+        let audio_mpv = crate::player::mpv_gl::MpvAudioPlayer::new().ok();
+
         #[cfg(feature = "mock")]
         let active_screen = Screen::Home;
 
@@ -213,7 +259,11 @@ impl FolioApp {
             #[cfg(not(feature = "mock"))]
             mpv,
             #[cfg(not(feature = "mock"))]
+            audio_mpv,
+            #[cfg(not(feature = "mock"))]
             mpv_error,
+            #[cfg(not(feature = "mock"))]
+            scan_rx,
         }
     }
 
@@ -286,6 +336,12 @@ impl FolioApp {
                         self.video_player.playing = true;
                         self.active_screen = Screen::VideoPlayer;
                         self.detail = None;
+                        #[cfg(not(feature = "mock"))]
+                        if !film.file_path.is_empty()
+                            && let Some(player) = &self.mpv
+                        {
+                            let _ = player.load_file(&film.file_path);
+                        }
                     }
                 }
                 UiAction::PlayEpisode {
@@ -306,6 +362,12 @@ impl FolioApp {
                                 self.video_player.playing = true;
                                 self.active_screen = Screen::VideoPlayer;
                                 self.detail = None;
+                                #[cfg(not(feature = "mock"))]
+                                if !ep.file_path.is_empty()
+                                    && let Some(player) = &self.mpv
+                                {
+                                    let _ = player.load_file(&ep.file_path);
+                                }
                                 break;
                             }
                         }
@@ -325,6 +387,14 @@ impl FolioApp {
                     }
                     self.music_player.position_secs = 0;
                     self.music_player.playing = true;
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(track) = self.library.tracks.iter().find(|t| t.id == track_id)
+                        && !track.file_path.is_empty()
+                        && let Some(audio) = &self.audio_mpv
+                    {
+                        let _ = audio.load_file(&track.file_path);
+                        audio.set_paused(false);
+                    }
                 }
                 UiAction::ToggleLikeFilm(id) => {
                     if let Some(f) = self.library.films.iter_mut().find(|f| f.id == id) {
@@ -363,7 +433,20 @@ impl FolioApp {
                 UiAction::ToggleSidebar => {
                     self.sidebar_open = !self.sidebar_open;
                 }
-                UiAction::ScanNow => {}
+                UiAction::ScanNow => {
+                    #[cfg(not(feature = "mock"))]
+                    {
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        let scan_folders_input = self.library.folders.clone();
+                        std::thread::spawn(move || {
+                            let mut f = scan_folders_input;
+                            let data = crate::scanner::scan_folders(&mut f);
+                            let _ = tx.send(data);
+                        });
+                        self.scan_rx = Some(rx);
+                        self.screen_state = ScreenState::Scanning;
+                    }
+                }
             }
         }
     }
@@ -432,6 +515,11 @@ impl FolioApp {
         let Some(plan) = self.proof_screenshot.as_mut() else {
             return;
         };
+        #[cfg(not(feature = "mock"))]
+        if self.scan_rx.is_some() {
+            ctx.request_repaint();
+            return;
+        }
         if plan.wait_frames > 0 {
             plan.wait_frames -= 1;
             ctx.request_repaint();
@@ -482,16 +570,70 @@ impl eframe::App for FolioApp {
         self.step_screenshots(ctx);
         self.step_proof_screenshot(ctx);
 
+        #[cfg(not(feature = "mock"))]
+        if let Some(rx) = &self.scan_rx {
+            match rx.try_recv() {
+                Ok(data) => {
+                    self.library = data;
+                    self.music_player.queue_track_ids =
+                        self.library.tracks.iter().map(|t| t.id).collect();
+                    self.screen_state = if self.library.films.is_empty()
+                        && self.library.shows.is_empty()
+                        && self.library.tracks.is_empty()
+                    {
+                        ScreenState::Empty
+                    } else {
+                        ScreenState::Ready
+                    };
+                    self.settings.last_scan_note = format!(
+                        "Scanned {} films, {} shows, {} tracks.",
+                        self.library.films.len(),
+                        self.library.shows.len(),
+                        self.library.tracks.len()
+                    );
+                    self.scan_rx = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.scan_rx = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint();
+                }
+            }
+        }
+
         let tokens = self.theme_mode.resolve(ctx);
-        if self.last_applied_theme != Some(tokens.id) {
-            theme::apply_to_egui(ctx, &tokens);
-            self.last_applied_theme = Some(tokens.id);
+        let is_video_player = self.active_screen == Screen::VideoPlayer;
+        if self.last_applied_theme != Some((tokens.id, is_video_player)) {
+            if is_video_player {
+                let mut visuals = egui::Visuals::dark();
+                visuals.override_text_color = Some(egui::Color32::from_rgb(240, 238, 234));
+                visuals.window_fill = egui::Color32::from_rgb(24, 26, 32);
+                visuals.window_stroke = Stroke::new(
+                    1.0_f32,
+                    egui::Color32::from_rgba_unmultiplied(255, 255, 255, 32),
+                );
+                visuals.widgets.inactive.bg_fill =
+                    egui::Color32::from_rgba_unmultiplied(255, 255, 255, 20);
+                visuals.widgets.inactive.weak_bg_fill =
+                    egui::Color32::from_rgba_unmultiplied(255, 255, 255, 20);
+                visuals.widgets.inactive.bg_stroke = Stroke::NONE;
+                visuals.widgets.hovered.bg_fill =
+                    egui::Color32::from_rgba_unmultiplied(255, 255, 255, 38);
+                visuals.widgets.hovered.weak_bg_fill =
+                    egui::Color32::from_rgba_unmultiplied(255, 255, 255, 38);
+                visuals.widgets.hovered.bg_stroke = Stroke::NONE;
+                visuals.selection.bg_fill = tokens.accent;
+                visuals.selection.stroke = Stroke::new(1.0_f32, tokens.on_accent);
+                ctx.set_visuals(visuals);
+            } else {
+                theme::apply_to_egui(ctx, &tokens);
+            }
+            self.last_applied_theme = Some((tokens.id, is_video_player));
         }
 
         self.handle_shortcuts(ctx);
         let mut actions = Vec::new();
-
-        let is_video_player = self.active_screen == Screen::VideoPlayer;
         let show_music_bar = !is_video_player && self.active_screen != Screen::MusicPlayer;
 
         // Left sidebar (hidden during full-bleed video playback or when collapsed)
