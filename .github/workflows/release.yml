@@ -51,7 +51,13 @@ jobs:
           </dict>
           </plist>
           EOF
-          hdiutil create -volname "Folio" -srcfolder "$APP" -ov -format UDZO "Folio-macos-${{ matrix.arch_name }}.dmg"
+          STAGE="target/dmg_stage"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE"
+          cp -R "$APP" "$STAGE/Folio.app"
+          ln -s /Applications "$STAGE/Applications"
+          hdiutil create -volname "Folio" -srcfolder "$STAGE" -ov -format UDZO "Folio-macos-${{ matrix.arch_name }}.dmg"
+          rm -rf "$STAGE"
       - name: Sign and notarize macOS app/DMG (when Apple signing secrets are configured)
         if: env.APPLE_CERTIFICATE_BASE64 != ''
         env:
@@ -69,7 +75,13 @@ jobs:
           security import cert.p12 -k build.keychain -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -s -k build build.keychain
           codesign --deep --force --options runtime --sign "$APPLE_SIGNING_IDENTITY" "target/Folio.app"
-          hdiutil create -volname "Folio" -srcfolder "target/Folio.app" -ov -format UDZO "Folio-macos-${{ matrix.arch_name }}.dmg"
+          STAGE="target/dmg_stage"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE"
+          cp -R "target/Folio.app" "$STAGE/Folio.app"
+          ln -s /Applications "$STAGE/Applications"
+          hdiutil create -volname "Folio" -srcfolder "$STAGE" -ov -format UDZO "Folio-macos-${{ matrix.arch_name }}.dmg"
+          rm -rf "$STAGE"
           codesign --force --sign "$APPLE_SIGNING_IDENTITY" "Folio-macos-${{ matrix.arch_name }}.dmg"
           xcrun notarytool submit "Folio-macos-${{ matrix.arch_name }}.dmg" --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
           xcrun stapler staple "Folio-macos-${{ matrix.arch_name }}.dmg"
