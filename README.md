@@ -1,13 +1,30 @@
+<div align="center">
+
 # Folio
 
-A local-only media player and library for Windows and macOS, built in Rust with `egui`/`eframe` (`glow`), `libmpv`, and SQLite (`FTS5`).
+**A fast, local-only media player & library for macOS and Windows**  
+Built with Rust, `egui` / `eframe` (`glow`), `libmpv`, and SQLite (`FTS5`).
 
-## Features
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
+[![Platform: macOS & Windows](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows-lightgrey.svg)](#download--install-unsigned-builds)
+[![Built with Rust](https://img.shields.io/badge/Built%20with-Rust-orange.svg)](Cargo.toml)
+
+<br/>
+
+![Folio Preview](docs/images/folio-preview.gif)
+
+</div>
+
+---
+
+## Highlights
 - **Local-only & private:** Scans only the folders you add (recursively), once a day and on **Scan now**. Never modifies or deletes media files. Zero telemetry or analytics.
 - **Editorial Paper design:** Default **Paper** theme plus **Newsprint**, **Sepia**, **Wire**, **Ink**, **Midnight**, **Forest**, and **Follow System** mode, using bundled **Fraunces** and **Inter** fonts.
 - **Separate Video & Music Players:** Full-bleed video playback with minimal dark-scrim HUD controls, and a vinyl-sleeve music player with queue, shuffle/repeat, gapless, ReplayGain, 10-band EQ, synced `.lrc` lyrics, animated audio waves, and a compact **Mini Window** mode.
-- **Menus & Playlists:** VLC-style top menu bar (**Media**, **Playback**, **Audio**, **Video**, **Subtitle**, **View**, **Tools**), M3U/M3U8 playlist open/save/import/export, and full-text search (`FTS5`).
+- **Menus & Playlists:** VLC-style top menu bar (**Media**, **Playback**, **Audio**, **Video**, **Subtitle**, **View**, **Tools**), M3U/M3U8 playlist open/save/import/export, and instant full-text search (`FTS5`).
 - **Keyless artwork:** Optionally fetches thumbnails from keyless public sources (TVmaze, Cover Art Archive, Wikimedia Commons) with local disk caching, falling back to embedded art, sidecars (`poster.jpg`, `cover.jpg`, `folder.jpg`), video frame grabs, or generated typographic covers.
+
+---
 
 ## Screenshots
 
@@ -23,6 +40,8 @@ A local-only media player and library for Windows and macOS, built in Rust with 
 |---|
 | ![Video Player](docs/images/paper_video_player.png) |
 
+---
+
 ## Download & Install (Unsigned Builds)
 
 ### macOS (Homebrew Tap)
@@ -30,13 +49,19 @@ A local-only media player and library for Windows and macOS, built in Rust with 
 brew tap revi97/folio
 brew install --cask --no-quarantine folio
 ```
-Or download `Folio-macos-arm64.dmg` / `Folio-macos-x86_64.dmg` from **GitHub Releases** and drag `Folio.app` to **Applications**.
+Or download `Folio-macos-arm64.dmg` / `Folio-macos-x86_64.dmg` from [GitHub Releases](https://github.com/revi97/folio/releases) and drag `Folio.app` to **Applications**.
 
 ### Windows
-Download `Folio-Setup-x86_64.exe` (standard 5-step setup wizard), `Folio-windows-x86_64.msi`, or `Folio-windows-x86_64-portable.zip` from **GitHub Releases**.
-- On Windows, logs are written to `%LOCALAPPDATA%\folio\logs\folio.log`.
+Download from [GitHub Releases](https://github.com/revi97/folio/releases):
+- `Folio-Setup-x86_64.exe` — Standard 5-step setup wizard (recommended)
+- `Folio-windows-x86_64.msi` — MSI installer
+- `Folio-windows-x86_64-portable.zip` — Portable ZIP (`folio.exe` + `libmpv-2.dll`)
 
-> **Unsigned App Notice:** Release builds without paid Apple Developer ID or Windows Authenticode certificates will trigger **macOS Gatekeeper** or **Windows SmartScreen** ("More info → Run anyway") on first launch.
+On Windows, runtime and crash logs are written to `%LOCALAPPDATA%\folio\logs\folio.log`.
+
+> **Unsigned App Notice:** Release builds without paid Apple Developer ID or Windows Authenticode certificates will trigger **macOS Gatekeeper** or **Windows SmartScreen** (*More info → Run anyway*) on first launch.
+
+---
 
 ## Running from Source
 
@@ -57,18 +82,25 @@ cargo run --release
 cargo test
 ```
 
+---
+
 ## Keyboard Shortcuts
-- `Cmd+B` / `Ctrl+B`: Toggle sidebar
-- `Space`: Play / Pause
-- `Left` / `Right`: Seek -10s / +10s (`Shift+Left` / `Shift+Right`: -30s / +30s)
-- `J` / `L`: Seek -10s / +10s
-- `0`–`9`: Jump to 0%–90%
-- `Home` / `End`: Jump to start / end
-- `[` / `]`: Decrease / increase playback speed
-- `.`: Frame step (+1)
-- `F`: Fullscreen
-- `M`: Mute / Unmute
-- `Esc`: Exit player or close detail view
+
+| Shortcut | Action |
+|---|---|
+| `Cmd+B` / `Ctrl+B` | Toggle sidebar |
+| `Space` | Play / Pause |
+| `Left` / `Right` | Seek `-10s` / `+10s` (`Shift`: `-30s` / `+30s`) |
+| `J` / `L` | Seek `-10s` / `+10s` |
+| `0`–`9` | Jump to `0%`–`90%` |
+| `Home` / `End` | Jump to start / end |
+| `[` / `]` | Decrease / increase playback speed |
+| `.` | Frame step (`+1`) |
+| `F` | Toggle fullscreen |
+| `M` | Mute / Unmute |
+| `Esc` | Exit player or close detail view |
+
+---
 
 ## Project Structure
 - `src/app.rs` — main application state, lazy `libmpv` init, shortcuts, background scanning & artwork workers
@@ -79,6 +111,8 @@ cargo test
 - `src/artwork/` — keyless online artwork fetcher, embedded/sidecar extractor, `ffmpeg` frame grabber
 - `src/win_log.rs` — Windows-only file logger and panic hook
 - `packaging/` — Windows NSIS (`folio-installer.nsi`), WiX MSI (`folio.wxs`), and Homebrew Cask (`folio.rb`)
+
+---
 
 ## License
 Folio is licensed under **GPL-3.0-or-later** (compatible with bundled `libmpv`/FFmpeg builds and all Rust crate dependencies). See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md).
