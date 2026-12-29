@@ -44,15 +44,20 @@ jobs:
           <plist version="1.0">
           <dict>
             <key>CFBundleName</key><string>Folio</string>
+            <key>CFBundleDisplayName</key><string>Folio</string>
             <key>CFBundleIdentifier</key><string>app.folio.player</string>
             <key>CFBundleExecutable</key><string>folio</string>
             <key>CFBundleIconFile</key><string>folio</string>
             <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
             <key>CFBundleVersion</key><string>0.1.0</string>
+            <key>CFBundleShortVersionString</key><string>0.1.0</string>
+            <key>LSApplicationCategoryType</key><string>public.app-category.entertainment</string>
             <key>NSHighResolutionCapable</key><true/>
           </dict>
           </plist>
           EOF
+          codesign --force --deep --sign - "$APP"
           STAGE="target/dmg_stage"
           rm -rf "$STAGE"
           mkdir -p "$STAGE"
