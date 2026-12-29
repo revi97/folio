@@ -50,8 +50,8 @@ jobs:
             <key>CFBundleIconFile</key><string>folio</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-            <key>CFBundleVersion</key><string>0.1.1</string>
-            <key>CFBundleShortVersionString</key><string>0.1.1</string>
+            <key>CFBundleVersion</key><string>0.1.2</string>
+            <key>CFBundleShortVersionString</key><string>0.1.2</string>
             <key>LSApplicationCategoryType</key><string>public.app-category.entertainment</string>
             <key>NSHighResolutionCapable</key><true/>
           </dict>
@@ -147,8 +147,56 @@ jobs:
             Folio-Setup-x86_64.exe
             Folio-windows-x86_64-portable.zip
 
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libmpv-dev pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev libdbus-1-dev
+      - name: Build release binary
+        run: cargo build --release --target x86_64-unknown-linux-gnu
+      - name: Package .tar.gz and .deb
+        run: |
+          mkdir -p dist-linux/folio/usr/bin dist-linux/folio/usr/share/applications dist-linux/folio/usr/share/icons/hicolor/1024x1024/apps dist-linux/folio/DEBIAN
+          cp target/x86_64-unknown-linux-gnu/release/folio dist-linux/folio/usr/bin/folio
+          chmod 755 dist-linux/folio/usr/bin/folio
+          cp packaging/icons/folio-1024.png dist-linux/folio/usr/share/icons/hicolor/1024x1024/apps/folio.png
+          cat > dist-linux/folio/usr/share/applications/folio.desktop << 'EOF'
+          [Desktop Entry]
+          Name=Folio
+          Comment=Local-only media player and library
+          Exec=folio %U
+          Icon=folio
+          Terminal=false
+          Type=Application
+          Categories=AudioVideo;Player;
+          EOF
+          cat > dist-linux/folio/DEBIAN/control << 'EOF'
+          Package: folio
+          Version: 0.1.2
+          Section: video
+          Priority: optional
+          Architecture: amd64
+          Depends: libmpv2 | libmpv1
+          Maintainer: revi97
+          Description: Local-only media player and library with fine-paper editorial design
+          EOF
+          dpkg-deb --build dist-linux/folio Folio-linux-0.1.2-amd64.deb
+          tar -C dist-linux/folio/usr/bin -czf Folio-linux-x86_64.tar.gz folio
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Folio-linux-x86_64
+          path: |
+            Folio-linux-0.1.2-amd64.deb
+            Folio-linux-x86_64.tar.gz
+
   release:
-    needs: [macos, windows]
+    needs: [macos, windows, linux]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
