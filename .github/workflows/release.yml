@@ -96,12 +96,16 @@ jobs:
           "MPV_LIB_DIR=$libDir" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Build release binary
         run: cargo build --release --target x86_64-pc-windows-msvc
-      - name: Package portable EXE bundle and MSI
+      - name: Package portable EXE bundle and NSIS Setup Wizard
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist-win | Out-Null
+          New-Item -ItemType Directory -Force -Path dist-win, target/dist-win, target/dist | Out-Null
           Copy-Item "target\x86_64-pc-windows-msvc\release\folio.exe" "dist-win\folio.exe"
           Copy-Item "$env:MPV_LIB_DIR\libmpv-2.dll" "dist-win\libmpv-2.dll"
+          Copy-Item "dist-win\*" "target\dist-win\"
+          choco install nsis -y
+          & "C:\Program Files (x86)\NSIS\makensis.exe" packaging/windows/folio-installer.nsi
+          Copy-Item "target\dist\Folio-Setup-x86_64.exe" "Folio-Setup-x86_64.exe"
       - name: Authenticode sign Windows binary (when Windows signing secrets are configured)
         if: env.WINDOWS_CERTIFICATE_BASE64 != ''
         env:
@@ -111,6 +115,7 @@ jobs:
         run: |
           [IO.File]::WriteAllBytes("win-cert.pfx", [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64))
           signtool sign /f win-cert.pfx /p "$env:WINDOWS_CERTIFICATE_PASSWORD" /tr http://timestamp.digicert.com /td sha256 /fd sha256 "dist-win\folio.exe"
+          signtool sign /f win-cert.pfx /p "$env:WINDOWS_CERTIFICATE_PASSWORD" /tr http://timestamp.digicert.com /td sha256 /fd sha256 "Folio-Setup-x86_64.exe"
           Remove-Item win-cert.pfx
       - name: Package portable EXE bundle
         shell: pwsh
@@ -119,4 +124,26 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Folio-windows-x86_64
-          path: Folio-windows-x86_64-portable.zip
+          path: |
+            Folio-Setup-x86_64.exe
+            Folio-windows-x86_64-portable.zip
+
+  release:
+    needs: [macos, windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd artifacts
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*

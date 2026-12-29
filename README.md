@@ -8,6 +8,15 @@ A local-only media player and library for Windows and macOS, built in Rust with 
 - **Separate Video & Music Players:** Full-bleed video playback with minimal dark-scrim HUD controls, and a vinyl-sleeve music player with queue, shuffle/repeat, gapless, ReplayGain, 10-band EQ, and synced `.lrc` lyrics.
 - **Keyless artwork:** Optionally fetches thumbnails from keyless public sources (TVmaze, Cover Art Archive, Wikimedia Commons) with local disk caching, falling back to embedded art, sidecars (`poster.jpg`, `cover.jpg`, `folder.jpg`), video frame grabs, or generated typographic covers.
 
+## Install via Homebrew (macOS, Unsigned)
+
+```zsh
+brew tap <GITHUB_USER>/folio
+brew install --cask --no-quarantine folio
+```
+
+The cask template is in [packaging/homebrew/Casks/folio.rb](packaging/homebrew/Casks/folio.rb).
+
 ## Running from Source
 
 ```zsh
