@@ -361,3 +361,34 @@ pub fn scan_folders(folders: &mut [FolderEntry]) -> LibraryData {
         playlists: Vec::new(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scans_subfolders_recursively() {
+        let base = std::env::temp_dir().join("folio_scan_subfolder_test");
+        let nested = base.join("Course").join("Module 1");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&nested).expect("create temp nested dir");
+        std::fs::write(nested.join("Lesson (2024).mp4"), b"dummy").expect("write dummy video");
+
+        let mut folders = vec![FolderEntry {
+            path: base.to_string_lossy().into_owned(),
+            kind: FolderKind::Video,
+            excluded: false,
+            item_count: 0,
+            last_scan: "Never".to_owned(),
+            offline: false,
+        }];
+
+        let lib = scan_folders(&mut folders);
+        let _ = std::fs::remove_dir_all(&base);
+
+        assert_eq!(folders[0].item_count, 1);
+        assert_eq!(lib.films.len(), 1);
+        assert_eq!(lib.films[0].title, "Lesson");
+        assert_eq!(lib.films[0].year, 2024);
+    }
+}

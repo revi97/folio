@@ -309,7 +309,7 @@ impl FolioApp {
         });
     }
 
-    fn process_actions(&mut self, actions: Vec<UiAction>) {
+    fn process_actions(&mut self, ctx: &egui::Context, actions: Vec<UiAction>) {
         for action in actions {
             match action {
                 UiAction::Navigate(screen) => {
@@ -438,14 +438,18 @@ impl FolioApp {
                     {
                         let (tx, rx) = std::sync::mpsc::channel();
                         let scan_folders_input = self.library.folders.clone();
+                        let ctx_clone = ctx.clone();
                         std::thread::spawn(move || {
                             let mut f = scan_folders_input;
                             let data = crate::scanner::scan_folders(&mut f);
                             let _ = tx.send(data);
+                            ctx_clone.request_repaint();
                         });
                         self.scan_rx = Some(rx);
                         self.screen_state = ScreenState::Scanning;
                     }
+                    #[cfg(feature = "mock")]
+                    let _ = ctx;
                 }
             }
         }
@@ -868,7 +872,7 @@ impl eframe::App for FolioApp {
                     });
             });
 
-        self.process_actions(actions);
+        self.process_actions(ctx, actions);
         let _ = CornerRadius::ZERO;
     }
 }

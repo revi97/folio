@@ -177,9 +177,10 @@ pub fn render_settings(
                             kind: settings.new_folder_kind,
                             excluded: false,
                             item_count: 0,
-                            last_scan: "Pending".to_owned(),
+                            last_scan: "Scanning...".to_owned(),
                             offline: false,
                         });
+                        actions.push(UiAction::ScanNow);
                     }
                 }
             });
