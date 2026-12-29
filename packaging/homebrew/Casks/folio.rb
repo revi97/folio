@@ -2,7 +2,7 @@ cask "folio" do
   version "0.1.7"
 
   on_arm do
-    sha256 "387fb294447d9561d9037d89486fd63e492900c0641936729fce0ac3d7793fa4"
+    sha256 "495fa7bc76921f78dfe973f359ae1f3783864f99f6688130de16c67d28561eaa"
     url "https://github.com/revi97/folio/releases/download/v#{version}/Folio-macos-arm64.dmg"
   end
 
