@@ -3,6 +3,7 @@ name = "folio"
 version = "0.1.0"
 edition = "2024"
 description = "Local-only media player and library with fine-paper editorial design"
+license = "GPL-3.0-or-later"
 
 [features]
 default = []

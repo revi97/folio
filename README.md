@@ -66,5 +66,5 @@ cargo test
 - `src/win_log.rs` — Windows-only file logger and panic hook
 - `packaging/` — Windows NSIS (`folio-installer.nsi`), WiX MSI (`folio.wxs`), and Homebrew Cask (`folio.rb`)
 
-## Third-Party Licenses
-See [THIRD_PARTY.md](THIRD_PARTY.md).
+## License
+Folio is licensed under **GPL-3.0-or-later** (compatible with bundled `libmpv`/FFmpeg builds and all Rust crate dependencies). See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md).
