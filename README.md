@@ -9,6 +9,20 @@ A local-only media player and library for Windows and macOS, built in Rust with 
 - **Menus & Playlists:** VLC-style top menu bar (**Media**, **Playback**, **Audio**, **Video**, **Subtitle**, **View**, **Tools**), M3U/M3U8 playlist open/save/import/export, and full-text search (`FTS5`).
 - **Keyless artwork:** Optionally fetches thumbnails from keyless public sources (TVmaze, Cover Art Archive, Wikimedia Commons) with local disk caching, falling back to embedded art, sidecars (`poster.jpg`, `cover.jpg`, `folder.jpg`), video frame grabs, or generated typographic covers.
 
+## Screenshots
+
+| Paper Theme (Home) | Ink Theme (Home) |
+|---|---|
+| ![Paper Home](docs/images/paper_home.png) | ![Ink Home](docs/images/ink_home.png) |
+
+| Wire Theme (Home) | Music Player |
+|---|---|
+| ![Wire Home](docs/images/wire_home.png) | ![Music Player](docs/images/paper_music_player.png) |
+
+| Video Player |
+|---|
+| ![Video Player](docs/images/paper_video_player.png) |
+
 ## Download & Install (Unsigned Builds)
 
 ### macOS (Homebrew Tap)
