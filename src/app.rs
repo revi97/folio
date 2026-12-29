@@ -126,6 +126,8 @@ pub struct FolioApp {
     scan_rx: Option<std::sync::mpsc::Receiver<LibraryData>>,
     #[cfg(not(feature = "mock"))]
     artwork_rx: Option<std::sync::mpsc::Receiver<(String, PathBuf)>>,
+    #[cfg(not(feature = "mock"))]
+    db: Option<crate::db::Database>,
 }
 
 impl FolioApp {
@@ -141,57 +143,113 @@ impl FolioApp {
         );
 
         #[cfg(not(feature = "mock"))]
-        let (library, video_player, music_player, screen_state, scan_rx) = {
-            let mut folders = Vec::new();
-            for (path, kind) in [
-                (
-                    "/Users/revanth/Downloads/videos",
-                    crate::model::FolderKind::Video,
-                ),
-                (
-                    "/Users/revanth/Documents/Music",
-                    crate::model::FolderKind::Music,
-                ),
-            ] {
-                if std::path::Path::new(path).exists() {
-                    folders.push(crate::model::FolderEntry {
-                        path: path.to_owned(),
-                        kind,
-                        excluded: false,
-                        item_count: 0,
-                        last_scan: "Scanning...".to_owned(),
-                        offline: false,
-                    });
+        let (db, library, video_player, music_player, screen_state, scan_rx) = {
+            let db = crate::db::Database::open(&crate::db::default_db_path()).ok();
+            let loaded = db.as_ref().and_then(|d| d.load_library().ok());
+            let now_epoch = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            let last_scan = db
+                .as_ref()
+                .map(|d| d.last_successful_scan_epoch())
+                .unwrap_or(0);
+
+            let (mut lib, needs_scan) = match loaded {
+                Some(l) if !l.folders.is_empty() => {
+                    let stale = now_epoch.saturating_sub(last_scan) > 86_400;
+                    (l, stale)
+                }
+                _ => {
+                    let mut folders = Vec::new();
+                    for (path, kind) in [
+                        (
+                            "/Users/revanth/Downloads/videos",
+                            crate::model::FolderKind::Video,
+                        ),
+                        (
+                            "/Users/revanth/Documents/Music",
+                            crate::model::FolderKind::Music,
+                        ),
+                    ] {
+                        if std::path::Path::new(path).exists() {
+                            folders.push(crate::model::FolderEntry {
+                                path: path.to_owned(),
+                                kind,
+                                excluded: false,
+                                item_count: 0,
+                                last_scan: "Scanning...".to_owned(),
+                                offline: false,
+                            });
+                        }
+                    }
+                    let has_folders = !folders.is_empty();
+                    (
+                        LibraryData {
+                            folders,
+                            films: Vec::new(),
+                            shows: Vec::new(),
+                            albums: Vec::new(),
+                            tracks: Vec::new(),
+                            playlists: Vec::new(),
+                        },
+                        has_folders,
+                    )
+                }
+            };
+
+            // Pre-load cached artwork for already-loaded library items
+            for show in &lib.shows {
+                if let Some(p) =
+                    crate::artwork::get_cached(crate::artwork::ArtworkKind::Video, &show.title)
+                {
+                    crate::artwork::register_texture_from_path(&cc.egui_ctx, &show.title, &p);
                 }
             }
-            let (tx, rx) = std::sync::mpsc::channel();
-            let scan_folders_input = folders.clone();
-            let ctx_clone = cc.egui_ctx.clone();
-            std::thread::spawn(move || {
-                let mut f = scan_folders_input;
-                let data = crate::scanner::scan_folders(&mut f);
-                let _ = tx.send(data);
-                ctx_clone.request_repaint();
-            });
-            let init_state = if folders.is_empty() {
-                ScreenState::Empty
+            for film in &lib.films {
+                if let Some(p) =
+                    crate::artwork::get_cached(crate::artwork::ArtworkKind::Video, &film.title)
+                {
+                    crate::artwork::register_texture_from_path(&cc.egui_ctx, &film.title, &p);
+                }
+            }
+            for album in &lib.albums {
+                if let Some(p) =
+                    crate::artwork::get_cached(crate::artwork::ArtworkKind::Music, &album.title)
+                {
+                    crate::artwork::register_texture_from_path(&cc.egui_ctx, &album.title, &p);
+                }
+            }
+
+            let scan_rx = if needs_scan {
+                let (tx, rx) = std::sync::mpsc::channel();
+                let scan_folders_input = lib.folders.clone();
+                let ctx_clone = cc.egui_ctx.clone();
+                std::thread::spawn(move || {
+                    let mut f = scan_folders_input;
+                    let data = crate::scanner::scan_folders(&mut f);
+                    let _ = tx.send(data);
+                    ctx_clone.request_repaint();
+                });
+                Some(rx)
             } else {
-                ScreenState::Scanning
+                None
             };
-            (
-                LibraryData {
-                    folders,
-                    films: Vec::new(),
-                    shows: Vec::new(),
-                    albums: Vec::new(),
-                    tracks: Vec::new(),
-                    playlists: Vec::new(),
-                },
-                default_video_state(),
-                default_music_state(),
-                init_state,
-                Some(rx),
-            )
+
+            let init_state =
+                if !lib.films.is_empty() || !lib.shows.is_empty() || !lib.tracks.is_empty() {
+                    ScreenState::Ready
+                } else if lib.folders.is_empty() {
+                    ScreenState::Empty
+                } else {
+                    ScreenState::Scanning
+                };
+
+            let mut mp = default_music_state();
+            mp.queue_track_ids = lib.tracks.iter().map(|t| t.id).collect();
+            let _ = &mut lib;
+
+            (db, lib, default_video_state(), mp, init_state, scan_rx)
         };
 
         let screenshot_plan = cli.screenshot_dir.map(ScreenshotPlan::new);
@@ -268,6 +326,8 @@ impl FolioApp {
             scan_rx,
             #[cfg(not(feature = "mock"))]
             artwork_rx: None,
+            #[cfg(not(feature = "mock"))]
+            db,
         }
     }
 
@@ -403,6 +463,10 @@ impl FolioApp {
                 UiAction::ToggleLikeFilm(id) => {
                     if let Some(f) = self.library.films.iter_mut().find(|f| f.id == id) {
                         f.liked = !f.liked;
+                        #[cfg(not(feature = "mock"))]
+                        if let Some(db) = &self.db {
+                            let _ = db.set_liked(&f.file_path, f.liked);
+                        }
                     }
                 }
                 UiAction::ToggleLikeShow(id) => {
@@ -418,6 +482,10 @@ impl FolioApp {
                 UiAction::ToggleLikeTrack(id) => {
                     if let Some(tr) = self.library.tracks.iter_mut().find(|tr| tr.id == id) {
                         tr.liked = !tr.liked;
+                        #[cfg(not(feature = "mock"))]
+                        if let Some(db) = &self.db {
+                            let _ = db.set_liked(&tr.file_path, tr.liked);
+                        }
                     }
                 }
                 UiAction::ToggleEpisodeWatched {
@@ -430,6 +498,10 @@ impl FolioApp {
                                 season.episodes.iter_mut().find(|e| e.id == episode_id)
                             {
                                 ep.watched = !ep.watched;
+                                #[cfg(not(feature = "mock"))]
+                                if let Some(db) = &self.db {
+                                    let _ = db.set_watched(&ep.file_path, ep.watched);
+                                }
                             }
                         }
                     }
@@ -582,7 +654,18 @@ impl eframe::App for FolioApp {
         if let Some(rx) = &self.scan_rx {
             match rx.try_recv() {
                 Ok(data) => {
-                    self.library = data;
+                    if let Some(db) = &mut self.db {
+                        let stamps = db.file_stamps().unwrap_or_default();
+                        let _ = db.sync_scanned_library(&data, &stamps);
+                        let now_epoch = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| d.as_secs() as i64)
+                            .unwrap_or(0);
+                        let _ = db.set_last_successful_scan_epoch(now_epoch);
+                        self.library = db.load_library().unwrap_or(data);
+                    } else {
+                        self.library = data;
+                    }
                     self.music_player.queue_track_ids =
                         self.library.tracks.iter().map(|t| t.id).collect();
                     self.screen_state = if self.library.films.is_empty()

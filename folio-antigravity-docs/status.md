@@ -1,15 +1,16 @@
 # Project status
 
-**Phase:** 2, playback proof (macOS OpenGL proved; waiting for Windows verification / "Playback approved")
+**Phase:** 3, build (Step 1: database & migrations)
 **UI approval:** Approved by user (2026-12-29)
-**Next action:** Wait for user to write "Playback approved" (and/or test on Windows), then begin Phase 3
-**Blockers:** No Windows machine available in this environment; Windows OpenGL render callback not yet tested
+**Next action:** Wire SQLite database (`src/db/mod.rs`) into incremental scanner and library screens
+**Blockers:** Windows not yet tested (macOS arm64 only)
 
 ## Progress
 - [x] Phase 0: plan
 - [x] Phase 1: UI preview
 - [x] Gate: user wrote "UI approved"
 - [x] Phase 2: playback proof (macOS OpenGL proved; Windows not yet tested)
+- [x] Gate: user wrote "Playback approved"
 - [ ] Phase 3: build
 - [ ] Phase 4: stress test
 - [ ] Phase 5: release builds (Windows / macOS)
