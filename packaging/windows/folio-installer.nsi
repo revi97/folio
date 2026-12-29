@@ -1,7 +1,14 @@
 !include "MUI2.nsh"
 
-Name "Folio 0.1.5"
-OutFile "../../target/dist/Folio-Setup-x86_64.exe"
+!ifndef WIN_DIR
+  !define WIN_DIR "../../target/dist-win"
+!endif
+!ifndef DIST_DIR
+  !define DIST_DIR "../../target/dist"
+!endif
+
+Name "Folio 0.1.6"
+OutFile "${DIST_DIR}/Folio-Setup-x86_64.exe"
 InstallDir "$PROGRAMFILES64\Folio"
 InstallDirRegKey HKLM "Software\Folio" "Install_Dir"
 RequestExecutionLevel admin
@@ -30,12 +37,12 @@ SetCompressor /SOLID lzma
 Section "Folio Media Player (Required)" SecCore
   SectionIn RO
   SetOutPath "$INSTDIR"
-  File "../../target/dist-win/folio.exe"
-  File "../../target/dist-win/libmpv-2.dll"
+  File "${WIN_DIR}/folio.exe"
+  File "${WIN_DIR}/libmpv-2.dll"
 
   WriteRegStr HKLM "Software\Folio" "Install_Dir" "$INSTDIR"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "DisplayName" "Folio"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "DisplayVersion" "0.1.5"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "DisplayVersion" "0.1.6"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "Publisher" "Folio"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "NoModify" 1
