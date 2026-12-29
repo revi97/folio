@@ -312,7 +312,7 @@ pub fn render_settings(
 
     ui.add_space(16.0);
 
-    // 4. Keyboard Shortcuts Reference
+    // 4. Commands & Keyboard Shortcuts Reference
     egui::Frame::NONE
         .fill(t.card)
         .stroke(Stroke::new(1.0_f32, t.rule))
@@ -320,23 +320,32 @@ pub fn render_settings(
         .inner_margin(egui::Margin::symmetric(20, 16))
         .show(ui, |ui| {
             ui.label(
-                RichText::new("Keyboard Shortcuts")
+                RichText::new("Commands & Shortcuts")
                     .font(typography::display(18.0))
                     .color(t.text),
             );
             ui.add_space(6.0);
             for (key, desc) in [
                 ("Cmd+B / Ctrl+B", "Toggle sidebar"),
-                ("Space", "Play / Pause"),
-                ("Left / Right", "Seek -10s / +10s"),
-                ("Up / Down", "Volume +5% / -5%"),
+                ("Space", "Play / Pause (Video & Music)"),
+                (
+                    "Click / Drag Seekbar",
+                    "Tap or drag to jump to any position",
+                ),
+                ("Left / Right", "Seek -10s / +10s (Video & Music)"),
+                ("Shift+Left / Right", "Seek -30s / +30s (Video & Music)"),
+                ("J / L", "Seek -10s / +10s"),
+                ("0 – 9", "Jump to 0% – 90% of timeline"),
+                ("Home / End", "Jump to start / end"),
+                ("[ / ]", "Playback speed -0.25x / +0.25x"),
+                (". (Period)", "Frame step +1 (Video)"),
                 ("F", "Toggle Fullscreen"),
                 ("M", "Mute / Unmute"),
                 ("Esc", "Exit player / Close detail"),
             ] {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new(format!("{key:<14}"))
+                        RichText::new(format!("{key:<22}"))
                             .font(typography::mono(12.5))
                             .color(t.accent),
                     );

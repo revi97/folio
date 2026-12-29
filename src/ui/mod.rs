@@ -5,6 +5,7 @@ pub mod music;
 pub mod music_player;
 pub mod playlists;
 pub mod search;
+pub mod seekbar;
 pub mod settings;
 pub mod shows;
 pub mod sidebar;

@@ -103,21 +103,25 @@ pub fn render_music_player(
             );
 
             ui.add_space(12.0);
-            // Seek bar
+            // Seek bar (tap-to-seek and drag-to-seek)
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new(format_duration_secs(mp.position_secs))
                         .font(typography::mono(12.0))
                         .color(t.text_muted),
                 );
-                let mut pos = mp.position_secs as f32;
-                let slider = egui::Slider::new(&mut pos, 0.0..=(track.duration_secs as f32))
-                    .show_value(false);
-                if ui.add_sized([220.0, 18.0], slider).changed() {
-                    mp.position_secs = pos.round() as u32;
+                if let Some(new_secs) = crate::ui::seekbar::tap_seek_bar(
+                    ui,
+                    220.0,
+                    mp.position_secs,
+                    track.duration_secs,
+                    t.accent,
+                    t.rule,
+                ) {
+                    mp.position_secs = new_secs;
                     #[cfg(not(feature = "mock"))]
                     if let Some(audio) = audio_mpv {
-                        audio.seek_absolute(f64::from(pos));
+                        audio.seek_absolute(f64::from(new_secs));
                     }
                 }
                 ui.label(

@@ -364,17 +364,122 @@ impl FolioApp {
             if i.key_pressed(Key::Space) {
                 if self.active_screen == Screen::VideoPlayer {
                     self.video_player.playing = !self.video_player.playing;
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(player) = &self.mpv {
+                        player.set_paused(!self.video_player.playing);
+                    }
                 } else {
                     self.music_player.playing = !self.music_player.playing;
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(audio) = &self.audio_mpv {
+                        audio.set_paused(!self.music_player.playing);
+                    }
                 }
             }
-            if i.key_pressed(Key::ArrowRight) && self.active_screen == Screen::VideoPlayer {
-                self.video_player.position_secs =
-                    (self.video_player.position_secs + 10).min(self.video_player.duration_secs);
+
+            let step_secs: i32 = if i.modifiers.shift { 30 } else { 10 };
+            let mut seek_delta: i32 = 0;
+            if i.key_pressed(Key::ArrowRight) || i.key_pressed(Key::L) {
+                seek_delta = step_secs;
+            } else if i.key_pressed(Key::ArrowLeft) || i.key_pressed(Key::J) {
+                seek_delta = -step_secs;
             }
-            if i.key_pressed(Key::ArrowLeft) && self.active_screen == Screen::VideoPlayer {
-                self.video_player.position_secs =
-                    self.video_player.position_secs.saturating_sub(10);
+
+            let digit_pct: Option<u32> = [
+                (Key::Num0, 0),
+                (Key::Num1, 10),
+                (Key::Num2, 20),
+                (Key::Num3, 30),
+                (Key::Num4, 40),
+                (Key::Num5, 50),
+                (Key::Num6, 60),
+                (Key::Num7, 70),
+                (Key::Num8, 80),
+                (Key::Num9, 90),
+            ]
+            .iter()
+            .find_map(|&(k, pct)| i.key_pressed(k).then_some(pct));
+
+            let jump_home = i.key_pressed(Key::Home);
+            let jump_end = i.key_pressed(Key::End);
+
+            if self.active_screen == Screen::VideoPlayer {
+                let dur = self.video_player.duration_secs;
+                let mut new_pos: Option<u32> = None;
+                if seek_delta != 0 {
+                    new_pos = Some(
+                        (self.video_player.position_secs as i64 + i64::from(seek_delta))
+                            .clamp(0, i64::from(dur)) as u32,
+                    );
+                } else if let Some(pct) = digit_pct {
+                    new_pos = Some((u64::from(dur) * u64::from(pct) / 100) as u32);
+                } else if jump_home {
+                    new_pos = Some(0);
+                } else if jump_end {
+                    new_pos = Some(dur);
+                }
+                if let Some(pos) = new_pos {
+                    self.video_player.position_secs = pos;
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(player) = &self.mpv {
+                        player.seek_absolute(f64::from(pos));
+                    }
+                }
+
+                if i.key_pressed(Key::OpenBracket) {
+                    self.video_player.speed = (self.video_player.speed - 0.25).clamp(0.25, 4.0);
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(player) = &self.mpv {
+                        player.set_speed(f64::from(self.video_player.speed));
+                    }
+                } else if i.key_pressed(Key::CloseBracket) {
+                    self.video_player.speed = (self.video_player.speed + 0.25).clamp(0.25, 4.0);
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(player) = &self.mpv {
+                        player.set_speed(f64::from(self.video_player.speed));
+                    }
+                }
+
+                if i.key_pressed(Key::Period) {
+                    self.video_player.playing = false;
+                    self.video_player.frame_step_count += 1;
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(player) = &self.mpv {
+                        player.frame_step();
+                    }
+                }
+            } else {
+                let current_id = self
+                    .music_player
+                    .queue_track_ids
+                    .get(self.music_player.current_index)
+                    .copied();
+                let dur = current_id
+                    .and_then(|id| self.library.tracks.iter().find(|t| t.id == id))
+                    .map(|t| t.duration_secs)
+                    .unwrap_or(0);
+                if dur > 0 {
+                    let mut new_pos: Option<u32> = None;
+                    if seek_delta != 0 {
+                        new_pos = Some(
+                            (self.music_player.position_secs as i64 + i64::from(seek_delta))
+                                .clamp(0, i64::from(dur)) as u32,
+                        );
+                    } else if let Some(pct) = digit_pct {
+                        new_pos = Some((u64::from(dur) * u64::from(pct) / 100) as u32);
+                    } else if jump_home {
+                        new_pos = Some(0);
+                    } else if jump_end {
+                        new_pos = Some(dur);
+                    }
+                    if let Some(pos) = new_pos {
+                        self.music_player.position_secs = pos;
+                        #[cfg(not(feature = "mock"))]
+                        if let Some(audio) = &self.audio_mpv {
+                            audio.seek_absolute(f64::from(pos));
+                        }
+                    }
+                }
             }
             if i.key_pressed(Key::M) {
                 self.video_player.muted = !self.video_player.muted;

@@ -229,18 +229,19 @@ pub fn render_video_player(
                                 .font(typography::mono(11.5))
                                 .color(Color32::WHITE),
                         );
-                        let mut pos = vp.position_secs as f32;
                         let slider_w = (ui.available_width() - 56.0).max(120.0);
-                        ui.spacing_mut().slider_width = slider_w;
-                        let slider =
-                            egui::Slider::new(&mut pos, 0.0..=(vp.duration_secs.max(1) as f32))
-                                .show_value(false);
-                        let resp = ui.add(slider);
-                        if resp.changed() {
-                            vp.position_secs = pos.round() as u32;
+                        if let Some(new_secs) = crate::ui::seekbar::tap_seek_bar(
+                            ui,
+                            slider_w,
+                            vp.position_secs,
+                            vp.duration_secs,
+                            t.accent,
+                            Color32::from_rgba_unmultiplied(255, 255, 255, 55),
+                        ) {
+                            vp.position_secs = new_secs;
                             #[cfg(not(feature = "mock"))]
                             if let Some(player) = mpv {
-                                player.seek_absolute(f64::from(pos));
+                                player.seek_absolute(f64::from(new_secs));
                             }
                         }
                         ui.label(
