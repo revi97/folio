@@ -43,7 +43,7 @@ pub fn render_liked(
             if media_card(
                 ui,
                 t,
-                148.0,
+                220.0,
                 CardSpec {
                     title: &film.title,
                     subtitle: &sub,
@@ -52,7 +52,7 @@ pub fn render_liked(
                     progress: film.progress,
                     liked: true,
                     offline: film.offline,
-                    aspect: CardAspect::Poster,
+                    aspect: CardAspect::Wide,
                 },
             )
             .clicked()
@@ -65,7 +65,7 @@ pub fn render_liked(
             if media_card(
                 ui,
                 t,
-                148.0,
+                220.0,
                 CardSpec {
                     title: &show.title,
                     subtitle: &sub,
@@ -74,7 +74,7 @@ pub fn render_liked(
                     progress: None,
                     liked: true,
                     offline: false,
-                    aspect: CardAspect::Poster,
+                    aspect: CardAspect::Wide,
                 },
             )
             .clicked()

@@ -95,7 +95,7 @@ pub fn render_films(
         FilmSort::Duration => films.sort_by_key(|a| std::cmp::Reverse(a.duration_mins)),
     }
 
-    let card_w = 156.0;
+    let card_w = 224.0;
     let cols = ((ui.available_width() + 18.0) / (card_w + 18.0))
         .floor()
         .max(2.0) as usize;
@@ -122,7 +122,7 @@ pub fn render_films(
                         progress: film.progress,
                         liked: film.liked,
                         offline: film.offline,
-                        aspect: CardAspect::Poster,
+                        aspect: CardAspect::Wide,
                     },
                 );
                 if resp.clicked() {
@@ -157,7 +157,7 @@ pub fn render_film_detail(ui: &mut Ui, t: &ThemeTokens, film: &Film, actions: &m
     ui.add_space(18.0);
     ui.horizontal(|ui| {
         let (art_rect, _) =
-            ui.allocate_exact_size(egui::vec2(200.0, 290.0), egui::Sense::hover());
+            ui.allocate_exact_size(egui::vec2(288.0, 162.0), egui::Sense::hover());
         paint_typographic_cover(
             ui.painter(),
             art_rect,

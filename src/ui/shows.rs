@@ -36,7 +36,7 @@ pub fn render_shows(
         return;
     }
 
-    let card_w = 160.0;
+    let card_w = 224.0;
     let cols = ((ui.available_width() + 18.0) / (card_w + 18.0))
         .floor()
         .max(2.0) as usize;
@@ -64,7 +64,7 @@ pub fn render_shows(
                         progress: None,
                         liked: show.liked,
                         offline: false,
-                        aspect: CardAspect::Poster,
+                        aspect: CardAspect::Wide,
                     },
                 );
                 if resp.clicked() {

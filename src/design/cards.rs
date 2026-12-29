@@ -15,6 +15,7 @@ pub struct CardSpec<'a> {
     pub aspect: CardAspect,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CardAspect {
     Poster, // 2:3

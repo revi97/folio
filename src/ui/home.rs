@@ -43,7 +43,7 @@ pub fn render_home(
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let (art_rect, _) =
-                        ui.allocate_exact_size(egui::vec2(126.0, 182.0), egui::Sense::hover());
+                        ui.allocate_exact_size(egui::vec2(240.0, 135.0), egui::Sense::hover());
                     paint_typographic_cover(
                         ui.painter(),
                         art_rect,
@@ -157,7 +157,7 @@ pub fn render_home(
                 let resp = media_card(
                     ui,
                     t,
-                    148.0,
+                    220.0,
                     CardSpec {
                         title: &show.title,
                         subtitle: &sub,
@@ -166,7 +166,7 @@ pub fn render_home(
                         progress: None,
                         liked: show.liked,
                         offline: false,
-                        aspect: CardAspect::Poster,
+                        aspect: CardAspect::Wide,
                     },
                 );
                 if resp.clicked() {
@@ -193,7 +193,7 @@ pub fn render_home(
                 let resp = media_card(
                     ui,
                     t,
-                    148.0,
+                    220.0,
                     CardSpec {
                         title: &film.title,
                         subtitle: &sub,
@@ -202,7 +202,7 @@ pub fn render_home(
                         progress: film.progress,
                         liked: film.liked,
                         offline: film.offline,
-                        aspect: CardAspect::Poster,
+                        aspect: CardAspect::Wide,
                     },
                 );
                 if resp.clicked() {

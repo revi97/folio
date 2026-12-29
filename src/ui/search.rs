@@ -116,7 +116,7 @@ pub fn render_search(
                 if media_card(
                     ui,
                     t,
-                    142.0,
+                    216.0,
                     CardSpec {
                         title: &film.title,
                         subtitle: &sub,
@@ -125,7 +125,7 @@ pub fn render_search(
                         progress: film.progress,
                         liked: film.liked,
                         offline: film.offline,
-                        aspect: CardAspect::Poster,
+                        aspect: CardAspect::Wide,
                     },
                 )
                 .clicked()
