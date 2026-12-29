@@ -133,7 +133,7 @@ pub struct FolioApp {
     #[cfg(not(feature = "mock"))]
     scan_rx: Option<ScanResultRx>,
     #[cfg(not(feature = "mock"))]
-    artwork_rx: Option<std::sync::mpsc::Receiver<(String, PathBuf)>>,
+    artwork_rx: Option<std::sync::mpsc::Receiver<(String, egui::ColorImage)>>,
     #[cfg(not(feature = "mock"))]
     db: Option<crate::db::Database>,
 }
@@ -206,29 +206,6 @@ impl FolioApp {
                 }
             };
 
-            // Pre-load cached artwork for already-loaded library items
-            for show in &lib.shows {
-                if let Some(p) =
-                    crate::artwork::get_cached(crate::artwork::ArtworkKind::Video, &show.title)
-                {
-                    crate::artwork::register_texture_from_path(&cc.egui_ctx, &show.title, &p);
-                }
-            }
-            for film in &lib.films {
-                if let Some(p) =
-                    crate::artwork::get_cached(crate::artwork::ArtworkKind::Video, &film.title)
-                {
-                    crate::artwork::register_texture_from_path(&cc.egui_ctx, &film.title, &p);
-                }
-            }
-            for album in &lib.albums {
-                if let Some(p) =
-                    crate::artwork::get_cached(crate::artwork::ArtworkKind::Music, &album.title)
-                {
-                    crate::artwork::register_texture_from_path(&cc.egui_ctx, &album.title, &p);
-                }
-            }
-
             let scan_rx = if needs_scan {
                 let (tx, rx) = std::sync::mpsc::channel();
                 let scan_folders_input = lib.folders.clone();
@@ -290,34 +267,35 @@ impl FolioApp {
             .and_then(|s| eframe::get_value::<bool>(s, SIDEBAR_OPEN_KEY))
             .unwrap_or(true);
 
+        // Defer libmpv initialization until playback starts (unless a media file was passed on CLI)
         #[cfg(not(feature = "mock"))]
-        let (mpv, mpv_error, active_screen, video_player) = {
+        let (mpv, mpv_error, active_screen, video_player) = if let Some(media) = &cli.media_file {
             match crate::player::mpv_gl::MpvGlPlayer::new(cc.egui_ctx.clone()) {
                 Ok(player) => {
                     let mut vp = video_player;
                     let mut screen = Screen::Home;
-                    if let Some(media) = &cli.media_file {
-                        let path_str = media.to_string_lossy();
-                        if let Err(err) = player.load_file(&path_str) {
-                            vp.last_action_note = Some(err);
-                        } else {
-                            vp.title = media
-                                .file_name()
-                                .map(|n| n.to_string_lossy().into_owned())
-                                .unwrap_or_else(|| "Video".to_owned());
-                            vp.subtitle = "libmpv OpenGL render callback • 4K HEVC MKV".to_owned();
-                            vp.playing = true;
-                            screen = Screen::VideoPlayer;
-                        }
+                    let path_str = media.to_string_lossy();
+                    if let Err(err) = player.load_file(&path_str) {
+                        vp.last_action_note = Some(err);
+                    } else {
+                        vp.title = media
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| "Video".to_owned());
+                        vp.subtitle = "libmpv OpenGL render callback • 4K HEVC MKV".to_owned();
+                        vp.playing = true;
+                        screen = Screen::VideoPlayer;
                     }
                     (Some(player), None, screen, vp)
                 }
                 Err(err) => (None, Some(err), Screen::Home, video_player),
             }
+        } else {
+            (None, None, Screen::Home, video_player)
         };
 
         #[cfg(not(feature = "mock"))]
-        let audio_mpv = crate::player::mpv_gl::MpvAudioPlayer::new().ok();
+        let audio_mpv: Option<crate::player::mpv_gl::MpvAudioPlayer> = None;
 
         #[cfg(feature = "mock")]
         let active_screen = Screen::Home;
@@ -509,6 +487,25 @@ impl FolioApp {
         });
     }
 
+    #[cfg(not(feature = "mock"))]
+    fn ensure_mpv(&mut self, ctx: &egui::Context) -> Option<&crate::player::mpv_gl::MpvGlPlayer> {
+        if self.mpv.is_none() && self.mpv_error.is_none() {
+            match crate::player::mpv_gl::MpvGlPlayer::new(ctx.clone()) {
+                Ok(p) => self.mpv = Some(p),
+                Err(e) => self.mpv_error = Some(e),
+            }
+        }
+        self.mpv.as_ref()
+    }
+
+    #[cfg(not(feature = "mock"))]
+    fn ensure_audio_mpv(&mut self) -> Option<&crate::player::mpv_gl::MpvAudioPlayer> {
+        if self.audio_mpv.is_none() {
+            self.audio_mpv = crate::player::mpv_gl::MpvAudioPlayer::new().ok();
+        }
+        self.audio_mpv.as_ref()
+    }
+
     fn process_actions(&mut self, ctx: &egui::Context, actions: Vec<UiAction>) {
         for action in actions {
             match action {
@@ -524,7 +521,7 @@ impl FolioApp {
                     self.detail = None;
                 }
                 UiAction::PlayFilm(id) => {
-                    if let Some(film) = self.library.films.iter().find(|f| f.id == id) {
+                    if let Some(film) = self.library.films.iter().find(|f| f.id == id).cloned() {
                         self.video_player.title = film.title.clone();
                         self.video_player.subtitle =
                             format!("{} • {} • {}", film.director, film.year, film.resolution);
@@ -538,7 +535,7 @@ impl FolioApp {
                         self.detail = None;
                         #[cfg(not(feature = "mock"))]
                         if !film.file_path.is_empty()
-                            && let Some(player) = &self.mpv
+                            && let Some(player) = self.ensure_mpv(ctx)
                         {
                             let _ = player.load_file(&film.file_path);
                         }
@@ -548,28 +545,37 @@ impl FolioApp {
                     show_id,
                     episode_id,
                 } => {
-                    if let Some(show) = self.library.shows.iter().find(|s| s.id == show_id) {
-                        for season in &show.seasons {
-                            if let Some(ep) = season.episodes.iter().find(|e| e.id == episode_id) {
-                                self.video_player.title = format!(
-                                    "{} — S{:02}E{:02} {}",
-                                    show.title, ep.season_num, ep.episode_num, ep.title
-                                );
-                                self.video_player.subtitle =
-                                    format!("{} • {} min", show.genre, ep.duration_mins);
-                                self.video_player.duration_secs = u32::from(ep.duration_mins) * 60;
-                                self.video_player.position_secs = 0;
-                                self.video_player.playing = true;
-                                self.active_screen = Screen::VideoPlayer;
-                                self.detail = None;
-                                #[cfg(not(feature = "mock"))]
-                                if !ep.file_path.is_empty()
-                                    && let Some(player) = &self.mpv
-                                {
-                                    let _ = player.load_file(&ep.file_path);
-                                }
-                                break;
-                            }
+                    let found = self
+                        .library
+                        .shows
+                        .iter()
+                        .find(|s| s.id == show_id)
+                        .and_then(|show| {
+                            show.seasons.iter().find_map(|season| {
+                                season
+                                    .episodes
+                                    .iter()
+                                    .find(|e| e.id == episode_id)
+                                    .map(|ep| (show.title.clone(), show.genre.clone(), ep.clone()))
+                            })
+                        });
+                    if let Some((show_title, show_genre, ep)) = found {
+                        self.video_player.title = format!(
+                            "{show_title} — S{:02}E{:02} {}",
+                            ep.season_num, ep.episode_num, ep.title
+                        );
+                        self.video_player.subtitle =
+                            format!("{show_genre} • {} min", ep.duration_mins);
+                        self.video_player.duration_secs = u32::from(ep.duration_mins) * 60;
+                        self.video_player.position_secs = 0;
+                        self.video_player.playing = true;
+                        self.active_screen = Screen::VideoPlayer;
+                        self.detail = None;
+                        #[cfg(not(feature = "mock"))]
+                        if !ep.file_path.is_empty()
+                            && let Some(player) = self.ensure_mpv(ctx)
+                        {
+                            let _ = player.load_file(&ep.file_path);
                         }
                     }
                 }
@@ -588,11 +594,16 @@ impl FolioApp {
                     self.music_player.position_secs = 0;
                     self.music_player.playing = true;
                     #[cfg(not(feature = "mock"))]
-                    if let Some(track) = self.library.tracks.iter().find(|t| t.id == track_id)
-                        && !track.file_path.is_empty()
-                        && let Some(audio) = &self.audio_mpv
+                    if let Some(path) = self
+                        .library
+                        .tracks
+                        .iter()
+                        .find(|t| t.id == track_id)
+                        .map(|t| t.file_path.clone())
+                        .filter(|p| !p.is_empty())
+                        && let Some(audio) = self.ensure_audio_mpv()
                     {
-                        let _ = audio.load_file(&track.file_path);
+                        let _ = audio.load_file(&path);
                         audio.set_paused(false);
                     }
                 }
@@ -658,7 +669,7 @@ impl FolioApp {
                     let path_str = path.to_string_lossy();
                     if is_audio {
                         #[cfg(not(feature = "mock"))]
-                        if let Some(audio) = &self.audio_mpv {
+                        if let Some(audio) = self.ensure_audio_mpv() {
                             let _ = audio.load_file(&path_str);
                             audio.set_paused(false);
                         }
@@ -666,7 +677,7 @@ impl FolioApp {
                         self.active_screen = Screen::MusicPlayer;
                     } else {
                         #[cfg(not(feature = "mock"))]
-                        if let Some(player) = &self.mpv {
+                        if let Some(player) = self.ensure_mpv(ctx) {
                             let _ = player.load_file(&path_str);
                         }
                         self.video_player.title = path
@@ -905,13 +916,13 @@ impl eframe::App for FolioApp {
                 );
                 let path_str = path.to_string_lossy();
                 if is_audio {
-                    if let Some(audio) = &self.audio_mpv {
+                    if let Some(audio) = self.ensure_audio_mpv() {
                         let _ = audio.load_file(&path_str);
                         audio.set_paused(false);
                         self.music_player.playing = true;
                         self.active_screen = Screen::MusicPlayer;
                     }
-                } else if let Some(player) = &self.mpv {
+                } else if let Some(player) = self.ensure_mpv(ctx) {
                     let _ = player.load_file(&path_str);
                     self.video_player.title = path
                         .file_name()
@@ -983,8 +994,8 @@ impl eframe::App for FolioApp {
             let mut disconnected = false;
             loop {
                 match rx.try_recv() {
-                    Ok((title, path)) => {
-                        crate::artwork::register_texture_from_path(ctx, &title, &path);
+                    Ok((title, color_img)) => {
+                        crate::artwork::register_color_image(ctx, &title, color_img);
                     }
                     Err(std::sync::mpsc::TryRecvError::Empty) => break,
                     Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -1317,12 +1328,13 @@ fn spawn_artwork_worker(
     ctx: &egui::Context,
     library: &LibraryData,
     allow_online: bool,
-) -> Option<std::sync::mpsc::Receiver<(String, PathBuf)>> {
+) -> Option<std::sync::mpsc::Receiver<(String, egui::ColorImage)>> {
+    let mut cached_items = Vec::new();
     let mut to_fetch = Vec::new();
     for show in &library.shows {
         if let Some(p) = crate::artwork::get_cached(crate::artwork::ArtworkKind::Video, &show.title)
         {
-            crate::artwork::register_texture_from_path(ctx, &show.title, &p);
+            cached_items.push((show.title.clone(), p));
         } else {
             let first_ep_path = show
                 .seasons
@@ -1340,7 +1352,7 @@ fn spawn_artwork_worker(
     for film in &library.films {
         if let Some(p) = crate::artwork::get_cached(crate::artwork::ArtworkKind::Video, &film.title)
         {
-            crate::artwork::register_texture_from_path(ctx, &film.title, &p);
+            cached_items.push((film.title.clone(), p));
         } else {
             to_fetch.push((
                 crate::artwork::ArtworkKind::Video,
@@ -1354,7 +1366,7 @@ fn spawn_artwork_worker(
         if let Some(p) =
             crate::artwork::get_cached(crate::artwork::ArtworkKind::Music, &album.title)
         {
-            crate::artwork::register_texture_from_path(ctx, &album.title, &p);
+            cached_items.push((album.title.clone(), p));
         } else {
             let first_track_path = album
                 .track_ids
@@ -1369,12 +1381,20 @@ fn spawn_artwork_worker(
             ));
         }
     }
-    if to_fetch.is_empty() {
+    if cached_items.is_empty() && to_fetch.is_empty() {
         return None;
     }
     let (art_tx, art_rx) = std::sync::mpsc::channel();
     let ctx_clone = ctx.clone();
     std::thread::spawn(move || {
+        // 1. Decode cached thumbnails off the UI thread first so they appear immediately
+        for (title, path) in cached_items {
+            if let Some(img) = crate::artwork::decode_color_image(&path) {
+                let _ = art_tx.send((title, img));
+                ctx_clone.request_repaint();
+            }
+        }
+        // 2. Fetch/extract missing thumbnails
         for (kind, title, artist, media_path) in to_fetch {
             if let Some(path) = crate::artwork::fetch_and_cache(
                 kind,
@@ -1382,8 +1402,9 @@ fn spawn_artwork_worker(
                 artist.as_deref(),
                 media_path.as_deref(),
                 allow_online,
-            ) {
-                let _ = art_tx.send((title, path));
+            ) && let Some(img) = crate::artwork::decode_color_image(&path)
+            {
+                let _ = art_tx.send((title, img));
                 ctx_clone.request_repaint();
             }
         }

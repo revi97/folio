@@ -353,11 +353,18 @@ pub fn fetch_and_cache(
 #[derive(Clone, Default)]
 struct SharedArtworkMap(Arc<Mutex<HashMap<String, TextureHandle>>>);
 
-/// Load an image file from disk and register it in egui's context cache under `title`.
-pub fn register_texture_from_path(ctx: &egui::Context, title: &str, path: &Path) {
-    let Some(tex) = load_texture(ctx, path) else {
-        return;
-    };
+/// Decode an image file into an `egui::ColorImage` (safe to run on a background thread).
+pub fn decode_color_image(path: &Path) -> Option<ColorImage> {
+    let bytes = std::fs::read(path).ok()?;
+    let dyn_img = image::load_from_memory(&bytes).ok()?;
+    let rgba = dyn_img.to_rgba8();
+    let size = [rgba.width() as usize, rgba.height() as usize];
+    Some(ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()))
+}
+
+/// Upload a pre-decoded `ColorImage` to `egui` and register it under `title`.
+pub fn register_color_image(ctx: &egui::Context, title: &str, color_img: ColorImage) {
+    let tex = ctx.load_texture(format!("art_{title}"), color_img, TextureOptions::LINEAR);
     let map = ctx.data_mut(|d| {
         d.get_temp_mut_or_default::<SharedArtworkMap>(egui::Id::new("folio_artwork_map"))
             .clone()
@@ -367,24 +374,19 @@ pub fn register_texture_from_path(ctx: &egui::Context, title: &str, path: &Path)
     }
 }
 
+/// Load an image file from disk and register it in egui's context cache under `title`.
+#[allow(dead_code)]
+pub fn register_texture_from_path(ctx: &egui::Context, title: &str, path: &Path) {
+    if let Some(img) = decode_color_image(path) {
+        register_color_image(ctx, title, img);
+    }
+}
+
 /// Look up a pre-loaded thumbnail texture for `title`.
 pub fn lookup_texture(ctx: &egui::Context, title: &str) -> Option<TextureId> {
     let map = ctx.data(|d| d.get_temp::<SharedArtworkMap>(egui::Id::new("folio_artwork_map")))?;
     let guard = map.0.lock().ok()?;
     guard.get(title).map(TextureHandle::id)
-}
-
-fn load_texture(ctx: &egui::Context, path: &Path) -> Option<TextureHandle> {
-    let bytes = std::fs::read(path).ok()?;
-    let dyn_img = image::load_from_memory(&bytes).ok()?;
-    let rgba = dyn_img.to_rgba8();
-    let size = [rgba.width() as usize, rgba.height() as usize];
-    let color_img = ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
-    Some(ctx.load_texture(
-        format!("art_{}", path.to_string_lossy()),
-        color_img,
-        TextureOptions::LINEAR,
-    ))
 }
 
 #[cfg(test)]
