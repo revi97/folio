@@ -601,7 +601,7 @@ impl eframe::App for FolioApp {
                     );
                     self.scan_rx = None;
 
-                    // Load any cached thumbnails immediately and fetch missing ones in background
+                    // Load any cached thumbnails immediately and fetch/extract missing ones in background
                     let mut to_fetch = Vec::new();
                     for show in &self.library.shows {
                         if let Some(p) = crate::artwork::get_cached(
@@ -610,10 +610,16 @@ impl eframe::App for FolioApp {
                         ) {
                             crate::artwork::register_texture_from_path(ctx, &show.title, &p);
                         } else {
+                            let first_ep_path = show
+                                .seasons
+                                .first()
+                                .and_then(|s| s.episodes.first())
+                                .map(|e| e.file_path.clone());
                             to_fetch.push((
                                 crate::artwork::ArtworkKind::Video,
                                 show.title.clone(),
                                 None,
+                                first_ep_path,
                             ));
                         }
                     }
@@ -628,6 +634,7 @@ impl eframe::App for FolioApp {
                                 crate::artwork::ArtworkKind::Video,
                                 film.title.clone(),
                                 None,
+                                Some(film.file_path.clone()),
                             ));
                         }
                     }
@@ -638,21 +645,32 @@ impl eframe::App for FolioApp {
                         ) {
                             crate::artwork::register_texture_from_path(ctx, &album.title, &p);
                         } else {
+                            let first_track_path = album
+                                .track_ids
+                                .first()
+                                .and_then(|tid| self.library.tracks.iter().find(|t| t.id == *tid))
+                                .map(|t| t.file_path.clone());
                             to_fetch.push((
                                 crate::artwork::ArtworkKind::Music,
                                 album.title.clone(),
                                 Some(album.artist.clone()),
+                                first_track_path,
                             ));
                         }
                     }
-                    if self.settings.download_artwork && !to_fetch.is_empty() {
+                    if !to_fetch.is_empty() {
+                        let allow_online = self.settings.download_artwork;
                         let (art_tx, art_rx) = std::sync::mpsc::channel();
                         let ctx_clone = ctx.clone();
                         std::thread::spawn(move || {
-                            for (kind, title, artist) in to_fetch {
-                                if let Some(path) =
-                                    crate::artwork::fetch_and_cache(kind, &title, artist.as_deref())
-                                {
+                            for (kind, title, artist, media_path) in to_fetch {
+                                if let Some(path) = crate::artwork::fetch_and_cache(
+                                    kind,
+                                    &title,
+                                    artist.as_deref(),
+                                    media_path.as_deref(),
+                                    allow_online,
+                                ) {
                                     let _ = art_tx.send((title, path));
                                     ctx_clone.request_repaint();
                                 }

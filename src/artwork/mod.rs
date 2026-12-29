@@ -179,50 +179,124 @@ fn fetch_wikimedia_commons(agent: &ureq::Agent, query: &str) -> Option<String> {
     None
 }
 
-/// Fetch artwork for `title` from keyless sources if not already cached, respecting rate limits.
-pub fn fetch_and_cache(kind: ArtworkKind, title: &str, artist: Option<&str>) -> Option<PathBuf> {
+fn find_local_sidecar(media_path: &Path) -> Option<PathBuf> {
+    let dir = if media_path.is_dir() {
+        media_path
+    } else {
+        media_path.parent()?
+    };
+    for name in [
+        "poster.jpg",
+        "poster.png",
+        "cover.jpg",
+        "cover.png",
+        "folder.jpg",
+        "folder.png",
+        "thumbnail.jpg",
+        "thumbnail.png",
+    ] {
+        let candidate = dir.join(name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn grab_video_frame(video_path: &Path, out_path: &Path) -> Option<PathBuf> {
+    let status = std::process::Command::new("ffmpeg")
+        .args([
+            "-y",
+            "-ss",
+            "00:00:05",
+            "-i",
+            &video_path.to_string_lossy(),
+            "-vframes",
+            "1",
+            "-vf",
+            "scale=480:-1",
+            "-f",
+            "image2",
+            &out_path.to_string_lossy(),
+        ])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .ok()?;
+    if status.success()
+        && out_path.is_file()
+        && std::fs::metadata(out_path)
+            .map(|m| m.len() > 0)
+            .unwrap_or(false)
+    {
+        Some(out_path.to_path_buf())
+    } else {
+        None
+    }
+}
+
+/// Fetch artwork for `title` from local sidecar, keyless online sources (if enabled),
+/// or video frame grab fallback, and cache it on disk.
+pub fn fetch_and_cache(
+    kind: ArtworkKind,
+    title: &str,
+    artist: Option<&str>,
+    media_path: Option<&str>,
+    allow_online: bool,
+) -> Option<PathBuf> {
     if let Some(existing) = get_cached(kind, title) {
         return Some(existing);
-    }
-    let miss = miss_path(kind, title);
-    if miss.is_file() {
-        return None;
     }
 
     let dir = cache_dir();
     let _ = std::fs::create_dir_all(&dir);
+    let out = cached_path(kind, title);
 
-    let clean = clean_search_query(title);
-    let query = match artist {
-        Some(a) if a != "Various Artists" && a != "Unknown Artist" => format!("{clean} {a}"),
-        _ => clean,
-    };
-    if query.trim().is_empty() {
-        return None;
-    }
-
-    let agent = http_agent();
-    // Polite rate limit between outbound keyless requests
-    std::thread::sleep(Duration::from_millis(350));
-
-    let img_url = match kind {
-        ArtworkKind::Video => {
-            fetch_tvmaze(&agent, &query).or_else(|| fetch_wikimedia_commons(&agent, &query))
-        }
-        ArtworkKind::Music => fetch_cover_art_archive(&agent, &query)
-            .or_else(|| fetch_wikimedia_commons(&agent, &query)),
-    };
-
-    if let Some(url) = img_url
-        && let Some(bytes) = download_image_bytes(&agent, &url)
+    // 1. Check local sidecar image (poster.jpg, cover.jpg, folder.jpg)
+    if let Some(mp) = media_path
+        && let Some(sidecar) = find_local_sidecar(Path::new(mp))
+        && std::fs::copy(&sidecar, &out).is_ok()
     {
-        let out = cached_path(kind, title);
-        if std::fs::write(&out, &bytes).is_ok() {
-            return Some(out);
+        return Some(out);
+    }
+
+    // 2. Keyless online sources (TVmaze, Cover Art Archive, Wikimedia Commons)
+    if allow_online && !miss_path(kind, title).is_file() {
+        let clean = clean_search_query(title);
+        let query = match artist {
+            Some(a) if a != "Various Artists" && a != "Unknown Artist" => format!("{clean} {a}"),
+            _ => clean,
+        };
+        if !query.trim().is_empty() {
+            let agent = http_agent();
+            std::thread::sleep(Duration::from_millis(350));
+
+            let img_url = match kind {
+                ArtworkKind::Video => {
+                    fetch_tvmaze(&agent, &query).or_else(|| fetch_wikimedia_commons(&agent, &query))
+                }
+                ArtworkKind::Music => fetch_cover_art_archive(&agent, &query)
+                    .or_else(|| fetch_wikimedia_commons(&agent, &query)),
+            };
+
+            if let Some(url) = img_url
+                && let Some(bytes) = download_image_bytes(&agent, &url)
+                && std::fs::write(&out, &bytes).is_ok()
+            {
+                return Some(out);
+            }
+            let _ = std::fs::write(miss_path(kind, title), b"0");
         }
     }
 
-    let _ = std::fs::write(miss, b"0");
+    // 3. Fallback: video frame grab from first video file
+    if kind == ArtworkKind::Video
+        && let Some(mp) = media_path
+        && let Some(grabbed) = grab_video_frame(Path::new(mp), &out)
+    {
+        return Some(grabbed);
+    }
+
     None
 }
 
