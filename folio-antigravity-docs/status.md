@@ -36,3 +36,4 @@
 | 2026-12-29 | Phase 0: Read specs, wrote `docs/PLAN.md`, `.gitignore`, `THIRD_PARTY.md`, initialized git | Phase 1: Set up Rust toolchain, fonts, and clickable UI preview |
 | 2026-12-29 | Phase 1: Built design system, 6 themes, all 8 library screens, detail pages, Video & Music players, mock data, and 20 Paper/Ink screenshots | Wait for user to write "UI approved" |
 | 2026-12-29 | Phase 1 revision: Added closeable persistent sidebar (`Cmd+B`/`Ctrl+B` + reopen button), updated `BUILD_SPEC.md`/`AGENTS.md` for keyless artwork fetching, added artwork toggle in Settings, recaptured 22 Paper/Ink screenshots | Wait for user to write "UI approved" |
+| 2026-12-29 | Phase 1 revision: Replaced text path input with native OS folder picker popup (`rfd`) on `+ Add folder...` in Settings; reran checks and screenshots | Wait for user to write "UI approved" |

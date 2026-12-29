@@ -12,7 +12,6 @@ pub struct SettingsState {
     pub reduced_motion: bool,
     pub hw_decode_default: bool,
     pub last_scan_note: String,
-    pub new_folder_path: String,
     pub new_folder_kind: FolderKind,
 }
 
@@ -24,7 +23,6 @@ impl Default for SettingsState {
             reduced_motion: false,
             hw_decode_default: true,
             last_scan_note: "Last scan: Today, 09:16 (no changes pending)".to_owned(),
-            new_folder_path: String::new(),
             new_folder_kind: FolderKind::Mixed,
         }
     }
@@ -141,11 +139,6 @@ pub fn render_settings(
 
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut settings.new_folder_path)
-                        .hint_text("/path/to/media/folder")
-                        .desired_width(260.0),
-                );
                 egui::ComboBox::from_id_salt("new_folder_kind")
                     .selected_text(settings.new_folder_kind.label())
                     .show_ui(ui, |ui| {
@@ -165,17 +158,29 @@ pub fn render_settings(
                             "Mixed",
                         );
                     });
-                if ui.button("+ Add folder").clicked() && !settings.new_folder_path.trim().is_empty()
+                let btn = egui::Button::new(
+                    RichText::new("+ Add folder...")
+                        .font(typography::body(13.0))
+                        .color(t.on_accent),
+                )
+                .fill(t.accent)
+                .corner_radius(CornerRadius::same(8));
+                if ui.add(btn).clicked()
+                    && let Some(path) = rfd::FileDialog::new()
+                        .set_title("Select Media Folder")
+                        .pick_folder()
                 {
-                    lib.folders.push(FolderEntry {
-                        path: settings.new_folder_path.trim().to_owned(),
-                        kind: settings.new_folder_kind,
-                        excluded: false,
-                        item_count: 0,
-                        last_scan: "Pending".to_owned(),
-                        offline: false,
-                    });
-                    settings.new_folder_path.clear();
+                    let path_str = path.to_string_lossy().into_owned();
+                    if !lib.folders.iter().any(|f| f.path == path_str) {
+                        lib.folders.push(FolderEntry {
+                            path: path_str,
+                            kind: settings.new_folder_kind,
+                            excluded: false,
+                            item_count: 0,
+                            last_scan: "Pending".to_owned(),
+                            offline: false,
+                        });
+                    }
                 }
             });
 

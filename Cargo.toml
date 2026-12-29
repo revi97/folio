@@ -12,6 +12,7 @@ mock = []
 eframe = { version = "=0.31.1", default-features = false, features = ["glow", "default_fonts", "persistence", "x11", "wayland"] }
 egui = "=0.31.1"
 image = { version = "=0.25.6", default-features = false, features = ["png"] }
+rfd = "=0.15.3"
 
 [lints.rust]
 unsafe_code = "forbid"
