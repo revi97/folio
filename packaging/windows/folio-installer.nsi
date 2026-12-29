@@ -1,6 +1,6 @@
 !include "MUI2.nsh"
 
-Name "Folio 0.1.2"
+Name "Folio 0.1.3"
 OutFile "../../target/dist/Folio-Setup-x86_64.exe"
 InstallDir "$PROGRAMFILES64\Folio"
 InstallDirRegKey HKLM "Software\Folio" "Install_Dir"
@@ -35,7 +35,7 @@ Section "Folio Media Player (Required)" SecCore
 
   WriteRegStr HKLM "Software\Folio" "Install_Dir" "$INSTDIR"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "DisplayName" "Folio"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "DisplayVersion" "0.1.2"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "DisplayVersion" "0.1.3"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "Publisher" "Folio"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "NoModify" 1
