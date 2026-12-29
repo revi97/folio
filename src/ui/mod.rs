@@ -1,6 +1,9 @@
 pub mod films;
 pub mod home;
 pub mod liked;
+#[cfg(target_os = "macos")]
+pub mod macos_menu;
+#[cfg(not(target_os = "macos"))]
 pub mod menubar;
 pub mod music;
 pub mod music_player;

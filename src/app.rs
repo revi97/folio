@@ -123,6 +123,8 @@ pub struct FolioApp {
     settings: SettingsState,
     last_applied_theme: Option<(ThemeId, bool)>,
     saved_window_size: Option<egui::Vec2>,
+    #[cfg(target_os = "macos")]
+    _mac_menu: Option<crate::ui::macos_menu::MacMenuBar>,
     screenshot_plan: Option<ScreenshotPlan>,
     proof_screenshot: Option<ProofScreenshotPlan>,
     #[cfg(not(feature = "mock"))]
@@ -330,6 +332,8 @@ impl FolioApp {
             settings: SettingsState::default(),
             last_applied_theme: None,
             saved_window_size: None,
+            #[cfg(target_os = "macos")]
+            _mac_menu: Some(crate::ui::macos_menu::init_macos_menu()),
             screenshot_plan,
             proof_screenshot,
             #[cfg(not(feature = "mock"))]
@@ -1177,12 +1181,20 @@ impl eframe::App for FolioApp {
 
         self.handle_shortcuts(ctx);
         let mut actions = Vec::new();
+        #[cfg(target_os = "macos")]
+        crate::ui::macos_menu::poll_macos_menu_events(
+            ctx,
+            &mut self.theme_mode,
+            &mut self.video_player,
+            &mut actions,
+        );
         let is_mini_music =
             self.active_screen == Screen::MusicPlayer && self.music_player.mini_player;
         let show_music_bar =
             !is_video_player && !is_mini_music && self.active_screen != Screen::MusicPlayer;
 
-        // VLC-style top menu bar (visible outside full-screen video playback and mini music window)
+        // VLC-style in-window menu bar on Windows/Linux (macOS uses native global NSMenu)
+        #[cfg(not(target_os = "macos"))]
         if !is_video_player && !is_mini_music {
             egui::TopBottomPanel::top("folio_top_menu_bar")
                 .exact_height(28.0)
