@@ -145,6 +145,12 @@ struct ScannedVideo {
     sub_index: usize,
 }
 
+struct ScannedTrackMeta {
+    top_subfolder: Option<String>,
+    year: u16,
+    track: Track,
+}
+
 /// Recursively scan all active folders (read-only, never following symlinks outside roots).
 pub fn scan_folders(folders: &mut [FolderEntry]) -> LibraryData {
     let mut films = Vec::new();
@@ -173,6 +179,7 @@ pub fn scan_folders(folders: &mut [FolderEntry]) -> LibraryData {
 
         let mut count = 0usize;
         let mut raw_videos: Vec<ScannedVideo> = Vec::new();
+        let mut raw_tracks: Vec<ScannedTrackMeta> = Vec::new();
         let mut subfolder_counts: BTreeMap<String, usize> = BTreeMap::new();
 
         for entry in WalkDir::new(&canonical_root)
@@ -292,26 +299,33 @@ pub fn scan_folders(folders: &mut [FolderEntry]) -> LibraryData {
                 let tid = next_track_id;
                 next_track_id += 1;
 
-                tracks.push(Track {
-                    id: tid,
-                    file_path,
-                    title,
-                    artist: artist.clone(),
-                    album: album.clone(),
-                    track_no,
-                    duration_secs,
-                    format: ext_label,
-                    genre: genre.clone(),
-                    cover_color,
-                    liked: false,
-                    replay_gain_db: 0.0,
-                    lrc_lines,
+                let rel = canonical_file.strip_prefix(&canonical_root).ok();
+                let top_subfolder = rel.and_then(|r| {
+                    let mut comps = r.components();
+                    let first = comps.next()?;
+                    comps.next()?;
+                    Some(first.as_os_str().to_string_lossy().into_owned())
                 });
 
-                let entry = albums_map
-                    .entry((album, artist))
-                    .or_insert_with(|| (year, genre, Vec::new()));
-                entry.2.push(tid);
+                raw_tracks.push(ScannedTrackMeta {
+                    top_subfolder,
+                    year,
+                    track: Track {
+                        id: tid,
+                        file_path,
+                        title,
+                        artist,
+                        album,
+                        track_no,
+                        duration_secs,
+                        format: ext_label,
+                        genre,
+                        cover_color,
+                        liked: false,
+                        replay_gain_db: 0.0,
+                        lrc_lines,
+                    },
+                });
             }
         }
 
@@ -382,6 +396,56 @@ pub fn scan_folders(folders: &mut [FolderEntry]) -> LibraryData {
                 });
                 next_film_id += 1;
             }
+        }
+
+        // Group music tracks: if a top-level subfolder has tracks from multiple albums/artists
+        // (e.g., a DJ pack or compilation), group them under the main folder name.
+        let mut sub_album_names: BTreeMap<String, std::collections::BTreeSet<String>> =
+            BTreeMap::new();
+        let mut sub_artist_names: BTreeMap<String, std::collections::BTreeSet<String>> =
+            BTreeMap::new();
+        for item in &raw_tracks {
+            if let Some(ref sub) = item.top_subfolder {
+                sub_album_names
+                    .entry(sub.clone())
+                    .or_default()
+                    .insert(item.track.album.clone());
+                sub_artist_names
+                    .entry(sub.clone())
+                    .or_default()
+                    .insert(item.track.artist.clone());
+            }
+        }
+
+        for mut item in raw_tracks {
+            let (album_key, artist_key) = if let Some(ref sub) = item.top_subfolder
+                && sub_album_names.get(sub).map(|s| s.len()).unwrap_or(0) > 1
+            {
+                let folder_album = clean_folder_title(sub);
+                let artist_set = sub_artist_names.get(sub);
+                let folder_artist = if artist_set.map(|s| s.len()).unwrap_or(0) == 1 {
+                    artist_set
+                        .and_then(|s| s.iter().next())
+                        .cloned()
+                        .unwrap_or_else(|| "Various Artists".to_owned())
+                } else {
+                    "Various Artists".to_owned()
+                };
+                item.track.album = folder_album.clone();
+                item.track.cover_color = color_for_title(&folder_album);
+                (folder_album, folder_artist)
+            } else {
+                (item.track.album.clone(), item.track.artist.clone())
+            };
+
+            let tid = item.track.id;
+            let genre = item.track.genre.clone();
+            let year = item.year;
+            tracks.push(item.track);
+            let entry = albums_map
+                .entry((album_key, artist_key))
+                .or_insert_with(|| (year, genre, Vec::new()));
+            entry.2.push(tid);
         }
 
         folder.item_count = count;
