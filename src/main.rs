@@ -53,11 +53,17 @@ fn main() -> eframe::Result<()> {
         "Launching eframe (media_file={:?})",
         cli.media_file
     ));
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("Folio")
+        .with_inner_size([1280.0, 820.0])
+        .with_min_inner_size([960.0, 600.0]);
+    if let Ok(icon) =
+        eframe::icon_data::from_png_bytes(include_bytes!("../packaging/icons/folio-1024.png"))
+    {
+        viewport = viewport.with_icon(std::sync::Arc::new(icon));
+    }
     let native_options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("Folio")
-            .with_inner_size([1280.0, 820.0])
-            .with_min_inner_size([960.0, 600.0]),
+        viewport,
         ..Default::default()
     };
 

@@ -33,6 +33,7 @@ jobs:
           rm -rf "$APP"
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources"
           cp "target/${{ matrix.target }}/release/folio" "$APP/Contents/MacOS/folio"
+          cp "packaging/icons/folio.icns" "$APP/Contents/Resources/folio.icns"
           MPV_LIB="$(brew --prefix mpv)/lib/libmpv.2.dylib"
           cp -L "$MPV_LIB" "$APP/Contents/Frameworks/libmpv.2.dylib"
           chmod +w "$APP/Contents/Frameworks/libmpv.2.dylib"
@@ -45,6 +46,7 @@ jobs:
             <key>CFBundleName</key><string>Folio</string>
             <key>CFBundleIdentifier</key><string>app.folio.player</string>
             <key>CFBundleExecutable</key><string>folio</string>
+            <key>CFBundleIconFile</key><string>folio</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleVersion</key><string>0.1.0</string>
             <key>NSHighResolutionCapable</key><true/>

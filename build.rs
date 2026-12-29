@@ -30,10 +30,23 @@ fn main() {
         }
     }
 
-    if target_os == "windows"
-        && let Ok(mpv_dir) = std::env::var("MPV_LIB_DIR")
-    {
-        println!("cargo:rustc-link-search=native={mpv_dir}");
+    if target_os == "windows" {
+        if let Ok(mpv_dir) = std::env::var("MPV_LIB_DIR") {
+            println!("cargo:rustc-link-search=native={mpv_dir}");
+        }
+        println!("cargo:rerun-if-changed=packaging/windows/folio.rc");
+        println!("cargo:rerun-if-changed=packaging/icons/folio.ico");
+        if let Ok(out_dir) = std::env::var("OUT_DIR") {
+            let res_obj = std::path::Path::new(&out_dir).join("folio_res.o");
+            if let Ok(status) = std::process::Command::new("x86_64-w64-mingw32-windres")
+                .args(["packaging/windows/folio.rc", "-O", "coff", "-o"])
+                .arg(&res_obj)
+                .status()
+                && status.success()
+            {
+                println!("cargo:rustc-link-arg={}", res_obj.display());
+            }
+        }
     }
 
     println!("cargo:rustc-link-lib=mpv");

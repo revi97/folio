@@ -9,6 +9,8 @@ Unicode True
 SetCompressor /SOLID lzma
 
 !define MUI_ABORTWARNING
+!define MUI_ICON "../icons/folio.ico"
+!define MUI_UNICON "../icons/folio.ico"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\folio.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Launch Folio"
 
