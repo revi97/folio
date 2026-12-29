@@ -54,8 +54,8 @@ jobs:
             <key>CFBundleIconFile</key><string>folio</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-            <key>CFBundleVersion</key><string>0.1.6</string>
-            <key>CFBundleShortVersionString</key><string>0.1.6</string>
+            <key>CFBundleVersion</key><string>0.1.7</string>
+            <key>CFBundleShortVersionString</key><string>0.1.7</string>
             <key>LSApplicationCategoryType</key><string>public.app-category.entertainment</string>
             <key>NSHighResolutionCapable</key><true/>
           </dict>
@@ -97,7 +97,7 @@ jobs:
           xcrun notarytool submit "Folio-macos-${{ matrix.arch_name }}.dmg" --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
           xcrun stapler staple "Folio-macos-${{ matrix.arch_name }}.dmg"
           rm -f cert.p12
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Folio-macos-${{ matrix.arch_name }}
           path: Folio-macos-${{ matrix.arch_name }}.dmg
@@ -123,10 +123,7 @@ jobs:
       - name: Package portable EXE bundle and NSIS Setup Wizard
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist-win, target/dist-win, target/dist | Out-Null
-          Copy-Item "target\x86_64-pc-windows-gnu\release\folio.exe" "dist-win\folio.exe"
-          Copy-Item "$env:MPV_LIB_DIR\libmpv-2.dll" "dist-win\libmpv-2.dll"
-          Copy-Item "dist-win\*" "target\dist-win\"
+          $ErrorActionPreference = "Stop"
           $candidates = @(
             (Get-Command makensis -ErrorAction SilentlyContinue).Source,
             "C:\ProgramData\chocolatey\bin\makensis.exe",
@@ -144,10 +141,24 @@ jobs:
           $makensis = $candidates | Select-Object -First 1
           if (-not $makensis) { throw "makensis.exe not found" }
           Write-Host "Using makensis: $makensis"
-          $winDir = (Resolve-Path "target\dist-win").Path
-          $distDir = (Resolve-Path "target\dist").Path
-          & $makensis "/DWIN_DIR=$winDir" "/DDIST_DIR=$distDir" packaging\windows\folio-installer.nsi
-          Copy-Item "target\dist\Folio-Setup-x86_64.exe" "Folio-Setup-x86_64.exe"
+
+          New-Item -ItemType Directory -Force -Path dist-win | Out-Null
+          Copy-Item "target\x86_64-pc-windows-gnu\release\folio.exe" "dist-win\folio.exe" -Force
+          Copy-Item "$env:MPV_LIB_DIR\libmpv-2.dll" "dist-win\libmpv-2.dll" -Force
+          Get-ChildItem dist-win | Format-Table Name, Length
+
+          $folioExe = (Resolve-Path "dist-win\folio.exe").Path
+          $libmpvDll = (Resolve-Path "dist-win\libmpv-2.dll").Path
+          $iconFile = (Resolve-Path "packaging\icons\folio.ico").Path
+          $outFile = Join-Path (Get-Location).Path "Folio-Setup-x86_64.exe"
+          Write-Host "FOLIO_EXE=$folioExe"
+          Write-Host "LIBMPV_DLL=$libmpvDll"
+          Write-Host "ICON_FILE=$iconFile"
+          Write-Host "OUT_FILE=$outFile"
+
+          & $makensis /NOCD "/DFOLIO_EXE=$folioExe" "/DLIBMPV_DLL=$libmpvDll" "/DICON_FILE=$iconFile" "/DOUT_FILE=$outFile" packaging\windows\folio-installer.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed with exit code $LASTEXITCODE" }
+          Get-Item $outFile | Format-Table Name, Length
       - name: Authenticode sign Windows binary (when Windows signing secrets are configured)
         if: env.WINDOWS_CERTIFICATE_BASE64 != ''
         env:
@@ -163,7 +174,7 @@ jobs:
         shell: pwsh
         run: |
           Compress-Archive -Path "dist-win\*" -DestinationPath "Folio-windows-x86_64-portable.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Folio-windows-x86_64
           path: |
@@ -201,7 +212,7 @@ jobs:
           EOF
           cat > dist-linux/folio/DEBIAN/control << 'EOF'
           Package: folio
-          Version: 0.1.6
+          Version: 0.1.7
           Section: video
           Priority: optional
           Architecture: amd64
@@ -209,13 +220,13 @@ jobs:
           Maintainer: revi97
           Description: Local-only media player and library with fine-paper editorial design
           EOF
-          dpkg-deb --build dist-linux/folio Folio-linux-0.1.6-amd64.deb
+          dpkg-deb --build dist-linux/folio Folio-linux-0.1.7-amd64.deb
           tar -C dist-linux/folio/usr/bin -czf Folio-linux-x86_64.tar.gz folio
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Folio-linux-x86_64
           path: |
-            Folio-linux-0.1.6-amd64.deb
+            Folio-linux-0.1.7-amd64.deb
             Folio-linux-x86_64.tar.gz
 
   release:
@@ -225,7 +236,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
@@ -234,6 +245,6 @@ jobs:
           cd artifacts
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: artifacts/*

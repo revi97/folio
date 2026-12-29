@@ -1,14 +1,20 @@
 !include "MUI2.nsh"
 
-!ifndef WIN_DIR
-  !define WIN_DIR "../../target/dist-win"
+!ifndef FOLIO_EXE
+  !define FOLIO_EXE "../../target/dist-win/folio.exe"
 !endif
-!ifndef DIST_DIR
-  !define DIST_DIR "../../target/dist"
+!ifndef LIBMPV_DLL
+  !define LIBMPV_DLL "../../target/dist-win/libmpv-2.dll"
+!endif
+!ifndef ICON_FILE
+  !define ICON_FILE "../icons/folio.ico"
+!endif
+!ifndef OUT_FILE
+  !define OUT_FILE "../../target/dist/Folio-Setup-x86_64.exe"
 !endif
 
-Name "Folio 0.1.6"
-OutFile "${DIST_DIR}/Folio-Setup-x86_64.exe"
+Name "Folio 0.1.7"
+OutFile "${OUT_FILE}"
 InstallDir "$PROGRAMFILES64\Folio"
 InstallDirRegKey HKLM "Software\Folio" "Install_Dir"
 RequestExecutionLevel admin
@@ -16,8 +22,8 @@ Unicode True
 SetCompressor /SOLID lzma
 
 !define MUI_ABORTWARNING
-!define MUI_ICON "../icons/folio.ico"
-!define MUI_UNICON "../icons/folio.ico"
+!define MUI_ICON "${ICON_FILE}"
+!define MUI_UNICON "${ICON_FILE}"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\folio.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Launch Folio"
 
@@ -37,12 +43,12 @@ SetCompressor /SOLID lzma
 Section "Folio Media Player (Required)" SecCore
   SectionIn RO
   SetOutPath "$INSTDIR"
-  File "${WIN_DIR}/folio.exe"
-  File "${WIN_DIR}/libmpv-2.dll"
+  File "${FOLIO_EXE}"
+  File "${LIBMPV_DLL}"
 
   WriteRegStr HKLM "Software\Folio" "Install_Dir" "$INSTDIR"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "DisplayName" "Folio"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "DisplayVersion" "0.1.6"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "DisplayVersion" "0.1.7"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "Publisher" "Folio"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "NoModify" 1
