@@ -5,38 +5,66 @@ A local-only media player and library for Windows and macOS, built in Rust with 
 ## Features
 - **Local-only & private:** Scans only the folders you add (recursively), once a day and on **Scan now**. Never modifies or deletes media files. Zero telemetry or analytics.
 - **Editorial Paper design:** Default **Paper** theme plus **Newsprint**, **Sepia**, **Wire**, **Ink**, **Midnight**, **Forest**, and **Follow System** mode, using bundled **Fraunces** and **Inter** fonts.
-- **Separate Video & Music Players:** Full-bleed video playback with minimal dark-scrim HUD controls, and a vinyl-sleeve music player with queue, shuffle/repeat, gapless, ReplayGain, 10-band EQ, and synced `.lrc` lyrics.
+- **Separate Video & Music Players:** Full-bleed video playback with minimal dark-scrim HUD controls, and a vinyl-sleeve music player with queue, shuffle/repeat, gapless, ReplayGain, 10-band EQ, synced `.lrc` lyrics, animated audio waves, and a compact **Mini Window** mode.
+- **Menus & Playlists:** VLC-style top menu bar (**Media**, **Playback**, **Audio**, **Video**, **Subtitle**, **View**, **Tools**), M3U/M3U8 playlist open/save/import/export, and full-text search (`FTS5`).
 - **Keyless artwork:** Optionally fetches thumbnails from keyless public sources (TVmaze, Cover Art Archive, Wikimedia Commons) with local disk caching, falling back to embedded art, sidecars (`poster.jpg`, `cover.jpg`, `folder.jpg`), video frame grabs, or generated typographic covers.
 
-## Install via Homebrew (macOS, Unsigned)
+## Download & Install (Unsigned Builds)
 
+### macOS (Homebrew Tap)
 ```zsh
 brew tap <GITHUB_USER>/folio
 brew install --cask --no-quarantine folio
 ```
+Or download `Folio-macos-arm64.dmg` / `Folio-macos-x86_64.dmg` from **GitHub Releases** and drag `Folio.app` to **Applications**.
 
-The cask template is in [packaging/homebrew/Casks/folio.rb](packaging/homebrew/Casks/folio.rb).
+### Windows
+Download `Folio-Setup-x86_64.exe` (standard 5-step setup wizard), `Folio-windows-x86_64.msi`, or `Folio-windows-x86_64-portable.zip` from **GitHub Releases**.
+- On Windows, logs are written to `%LOCALAPPDATA%\folio\logs\folio.log`.
+
+> **Unsigned App Notice:** Release builds without paid Apple Developer ID or Windows Authenticode certificates will trigger **macOS Gatekeeper** or **Windows SmartScreen** ("More info → Run anyway") on first launch.
 
 ## Running from Source
 
+### Prerequisites
+- **Rust** (stable toolchain)
+- **macOS:** `brew install mpv pkg-config`
+- **Windows:** `libmpv-2.dll` dev archive (`MPV_LIB_DIR` pointing to the directory containing `libmpv.dll.a` / `mpv.lib`)
+
+### Commands
 ```zsh
 # UI preview with mock data
 cargo run --features mock
 
-# Full app (requires libmpv installed)
-cargo run
+# Full app in release mode (recommended for fast startup)
+cargo run --release
+
+# Run unit tests
+cargo test
 ```
 
-## Shortcuts
+## Keyboard Shortcuts
 - `Cmd+B` / `Ctrl+B`: Toggle sidebar
 - `Space`: Play / Pause
-- `Left` / `Right`: Seek -10s / +10s
+- `Left` / `Right`: Seek -10s / +10s (`Shift+Left` / `Shift+Right`: -30s / +30s)
+- `J` / `L`: Seek -10s / +10s
+- `0`–`9`: Jump to 0%–90%
+- `Home` / `End`: Jump to start / end
+- `[` / `]`: Decrease / increase playback speed
+- `.`: Frame step (+1)
 - `F`: Fullscreen
 - `M`: Mute / Unmute
 - `Esc`: Exit player or close detail view
 
-## Unsigned Installer Notice (Gatekeeper & SmartScreen)
-Release builds produced without Apple Developer ID or Windows Authenticode signing certificates will trigger **macOS Gatekeeper** ("unidentified developer") or **Windows SmartScreen** warnings on first launch. Signing is intentionally omitted until a certificate is configured.
+## Project Structure
+- `src/app.rs` — main application state, lazy `libmpv` init, shortcuts, background scanning & artwork workers
+- `src/ui/` — library views, Video Player HUD, Music Player + Mini Window + audio waves, menu bar, settings
+- `src/player/` — `libmpv` OpenGL render callback & audio player
+- `src/scanner/` — incremental recursive media scanner & show/music folder grouping
+- `src/db/` — SQLite persistence & FTS5 search index
+- `src/artwork/` — keyless online artwork fetcher, embedded/sidecar extractor, `ffmpeg` frame grabber
+- `src/win_log.rs` — Windows-only file logger and panic hook
+- `packaging/` — Windows NSIS (`folio-installer.nsi`), WiX MSI (`folio.wxs`), and Homebrew Cask (`folio.rb`)
 
 ## Third-Party Licenses
 See [THIRD_PARTY.md](THIRD_PARTY.md).
