@@ -13,7 +13,7 @@ A local-only media player and library for Windows and macOS, built in Rust with 
 
 ### macOS (Homebrew Tap)
 ```zsh
-brew tap <GITHUB_USER>/folio
+brew tap revi97/folio
 brew install --cask --no-quarantine folio
 ```
 Or download `Folio-macos-arm64.dmg` / `Folio-macos-x86_64.dmg` from **GitHub Releases** and drag `Folio.app` to **Applications**.
