@@ -42,16 +42,18 @@ pub enum ThemeId {
     Paper,
     Newsprint,
     Sepia,
+    Wire,
     Ink,
     Midnight,
     Forest,
 }
 
 impl ThemeId {
-    pub const ALL: [ThemeId; 6] = [
+    pub const ALL: [ThemeId; 7] = [
         ThemeId::Paper,
         ThemeId::Newsprint,
         ThemeId::Sepia,
+        ThemeId::Wire,
         ThemeId::Ink,
         ThemeId::Midnight,
         ThemeId::Forest,
@@ -62,6 +64,7 @@ impl ThemeId {
             ThemeId::Paper => PAPER,
             ThemeId::Newsprint => NEWSPRINT,
             ThemeId::Sepia => SEPIA,
+            ThemeId::Wire => WIRE,
             ThemeId::Ink => INK,
             ThemeId::Midnight => MIDNIGHT,
             ThemeId::Forest => FOREST,
@@ -73,6 +76,7 @@ impl ThemeId {
             ThemeId::Paper => "paper",
             ThemeId::Newsprint => "newsprint",
             ThemeId::Sepia => "sepia",
+            ThemeId::Wire => "wire",
             ThemeId::Ink => "ink",
             ThemeId::Midnight => "midnight",
             ThemeId::Forest => "forest",
@@ -141,6 +145,27 @@ pub const SEPIA: ThemeTokens = ThemeTokens {
     success: Color32::from_rgb(0x34, 0x66, 0x35),
     warning: Color32::from_rgb(0x8A, 0x52, 0x10),
     error: Color32::from_rgb(0x99, 0x2B, 0x26),
+};
+
+pub const WIRE: ThemeTokens = ThemeTokens {
+    id: ThemeId::Wire,
+    name: "Wire",
+    is_dark: false,
+    bg: Color32::from_rgb(0xF7, 0xF8, 0xFA),
+    surface: Color32::from_rgb(0xEE, 0xF0, 0xF4),
+    card: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+    card_hover: Color32::from_rgb(0xF2, 0xF4, 0xF8),
+    text: Color32::from_rgb(0x14, 0x18, 0x1F),
+    text_muted: Color32::from_rgb(0x4E, 0x56, 0x66),
+    accent: Color32::from_rgb(0x24, 0x57, 0xA6),
+    accent_soft: Color32::from_rgba_premultiplied(0x24, 0x57, 0xA6, 24),
+    on_accent: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+    rule: Color32::from_rgb(0xC9, 0xD0, 0xDC),
+    grain_alpha: 0,
+    shadow: Color32::from_rgba_premultiplied(0x14, 0x18, 0x1F, 12),
+    success: Color32::from_rgb(0x1F, 0x6E, 0x43),
+    warning: Color32::from_rgb(0x9A, 0x5B, 0x13),
+    error: Color32::from_rgb(0xB3, 0x26, 0x1E),
 };
 
 pub const INK: ThemeTokens = ThemeTokens {

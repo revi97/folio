@@ -111,31 +111,20 @@ pub fn render_sidebar(
         }
     }
 
-    // Bottom theme quick-switcher
+    // Bottom theme dropdown showing all available themes
     ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
         ui.add_space(10.0);
-        egui::Grid::new("sidebar_theme_grid")
-            .num_columns(2)
-            .spacing([6.0, 6.0])
-            .show(ui, |ui| {
-                for (idx, id) in ThemeId::ALL.iter().enumerate() {
-                    let tok = id.tokens();
-                    let is_active = *theme_mode == ThemeMode::Fixed(*id);
-                    let swatch = egui::Button::new(
-                        RichText::new(tok.name)
-                            .font(typography::body(11.5))
-                            .color(if is_active { t.on_accent } else { t.text_muted }),
-                    )
-                    .fill(if is_active { t.accent } else { t.card })
-                    .stroke(Stroke::new(1.0_f32, t.rule))
-                    .corner_radius(CornerRadius::same(6))
-                    .min_size(egui::vec2(88.0, 26.0));
-                    if ui.add(swatch).clicked() {
-                        *theme_mode = ThemeMode::Fixed(*id);
-                    }
-                    if idx % 2 == 1 {
-                        ui.end_row();
-                    }
+        let selected_label = match *theme_mode {
+            ThemeMode::FollowSystem => "Follow System".to_owned(),
+            ThemeMode::Fixed(id) => id.tokens().name.to_owned(),
+        };
+        egui::ComboBox::from_id_salt("sidebar_theme_dropdown")
+            .selected_text(selected_label)
+            .width(ui.available_width())
+            .show_ui(ui, |ui| {
+                ui.selectable_value(theme_mode, ThemeMode::FollowSystem, "Follow System");
+                for id in ThemeId::ALL {
+                    ui.selectable_value(theme_mode, ThemeMode::Fixed(id), id.tokens().name);
                 }
             });
         ui.add_space(4.0);

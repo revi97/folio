@@ -37,3 +37,4 @@
 | 2026-12-29 | Phase 1: Built design system, 6 themes, all 8 library screens, detail pages, Video & Music players, mock data, and 20 Paper/Ink screenshots | Wait for user to write "UI approved" |
 | 2026-12-29 | Phase 1 revision: Added closeable persistent sidebar (`Cmd+B`/`Ctrl+B` + reopen button), updated `BUILD_SPEC.md`/`AGENTS.md` for keyless artwork fetching, added artwork toggle in Settings, recaptured 22 Paper/Ink screenshots | Wait for user to write "UI approved" |
 | 2026-12-29 | Phase 1 revision: Replaced text path input with native OS folder picker popup (`rfd`) on `+ Add folder...` in Settings; reran checks and screenshots | Wait for user to write "UI approved" |
+| 2026-12-29 | Phase 1 revision: Added `Wire` theme (`#F7F8FA` / `#14181F` / `#2457A6`) and replaced sidebar theme buttons with dropdown listing Follow System + all 7 themes; reran checks and captured `wire_home.png` + updated Paper/Ink screenshots | Wait for user to write "UI approved" |

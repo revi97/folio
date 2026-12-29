@@ -82,6 +82,7 @@ The bar is "more beautiful than Plex": calm, editorial, artwork first.
 | Paper (default) | #F4EFE6 | #26221C | #B4532A |
 | Newsprint | #E9E7E1 | #1B1B1B | #A3262A |
 | Sepia | #EADCC3 | #3B2F20 | #8A5A2B |
+| Wire | #F7F8FA | #14181F | #2457A6 |
 | Ink (dark) | #15171A | #E8E3D8 | #D98E5F |
 | Midnight | #0D1020 | #E4E7F5 | #8C9EFF |
 | Forest | #142019 | #E3EBDD | #A8C686 |

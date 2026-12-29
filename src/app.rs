@@ -64,6 +64,12 @@ impl ScreenshotPlan {
                 filename: format!("{}_home_sidebar_closed.png", theme.slug()),
             });
         }
+        steps.push(ScreenshotStep {
+            theme: ThemeId::Wire,
+            screen: Screen::Home,
+            sidebar_open: true,
+            filename: "wire_home.png".to_owned(),
+        });
         Self {
             dir,
             steps,
