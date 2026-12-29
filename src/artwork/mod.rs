@@ -266,8 +266,8 @@ fn grab_video_frame(video_path: &Path, out_path: &Path) -> Option<PathBuf> {
     None
 }
 
-/// Fetch artwork for `title` from local sidecar, keyless online sources (if enabled),
-/// or video frame grab fallback, and cache it on disk.
+/// Fetch artwork for `title` from keyless online sources first (when enabled),
+/// falling back to embedded/sidecar art or a video frame grab only if online lookup fails.
 pub fn fetch_and_cache(
     kind: ArtworkKind,
     title: &str,
@@ -283,37 +283,32 @@ pub fn fetch_and_cache(
     let _ = std::fs::create_dir_all(&dir);
     let out = cached_path(kind, title);
 
-    // 1. Check embedded audio cover art (lofty) for music files
-    if kind == ArtworkKind::Music
-        && let Some(mp) = media_path
-        && let Some(embedded) = extract_embedded_audio_art(Path::new(mp), &out)
-    {
-        return Some(embedded);
-    }
-
-    // 2. Check local sidecar image (poster.jpg, cover.jpg, folder.jpg)
-    if let Some(mp) = media_path
-        && let Some(sidecar) = find_local_sidecar(Path::new(mp))
-        && std::fs::copy(&sidecar, &out).is_ok()
-    {
-        return Some(out);
-    }
-
-    // 2. Keyless online sources (TVmaze, Cover Art Archive, Wikimedia Commons)
+    // 1. Try keyless online sources first (TVmaze, Cover Art Archive, Wikimedia Commons)
     if allow_online && !miss_path(kind, title).is_file() {
         let clean = clean_search_query(title);
         let query = match artist {
             Some(a) if a != "Various Artists" && a != "Unknown Artist" => format!("{clean} {a}"),
-            _ => clean,
+            _ => clean.clone(),
         };
         if !query.trim().is_empty() {
             let agent = http_agent();
             std::thread::sleep(Duration::from_millis(350));
 
+            let short_query = clean
+                .split(['-', ':'])
+                .next()
+                .map(str::trim)
+                .filter(|s| s.len() >= 3 && *s != clean)
+                .map(ToOwned::to_owned);
+
             let img_url = match kind {
-                ArtworkKind::Video => {
-                    fetch_tvmaze(&agent, &query).or_else(|| fetch_wikimedia_commons(&agent, &query))
-                }
+                ArtworkKind::Video => fetch_tvmaze(&agent, &query)
+                    .or_else(|| fetch_wikimedia_commons(&agent, &query))
+                    .or_else(|| {
+                        short_query
+                            .as_deref()
+                            .and_then(|sq| fetch_wikimedia_commons(&agent, sq))
+                    }),
                 ArtworkKind::Music => fetch_cover_art_archive(&agent, &query)
                     .or_else(|| fetch_wikimedia_commons(&agent, &query)),
             };
@@ -328,7 +323,23 @@ pub fn fetch_and_cache(
         }
     }
 
-    // 3. Fallback: video frame grab from first video file
+    // 2. Fallback: embedded audio cover art (lofty) for music files
+    if kind == ArtworkKind::Music
+        && let Some(mp) = media_path
+        && let Some(embedded) = extract_embedded_audio_art(Path::new(mp), &out)
+    {
+        return Some(embedded);
+    }
+
+    // 3. Fallback: local sidecar image (poster.jpg, cover.jpg, folder.jpg)
+    if let Some(mp) = media_path
+        && let Some(sidecar) = find_local_sidecar(Path::new(mp))
+        && std::fs::copy(&sidecar, &out).is_ok()
+    {
+        return Some(out);
+    }
+
+    // 4. Fallback: video frame grab from first video file (only if online failed)
     if kind == ArtworkKind::Video
         && let Some(mp) = media_path
         && let Some(grabbed) = grab_video_frame(Path::new(mp), &out)
