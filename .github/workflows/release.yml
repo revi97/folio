@@ -9,6 +9,7 @@ on:
 jobs:
   macos:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - target: aarch64-apple-darwin
@@ -24,7 +25,10 @@ jobs:
         with:
           targets: ${{ matrix.target }}
       - name: Install mpv and pkg-config
-        run: brew install mpv pkg-config
+        run: |
+          brew update
+          brew list mpv >/dev/null 2>&1 || brew install mpv
+          command -v pkg-config >/dev/null 2>&1 || brew install pkg-config
       - name: Build release binary
         run: cargo build --release --target ${{ matrix.target }}
       - name: Bundle Folio.app and create DMG (no Homebrew required at runtime)
@@ -50,8 +54,8 @@ jobs:
             <key>CFBundleIconFile</key><string>folio</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-            <key>CFBundleVersion</key><string>0.1.3</string>
-            <key>CFBundleShortVersionString</key><string>0.1.3</string>
+            <key>CFBundleVersion</key><string>0.1.4</string>
+            <key>CFBundleShortVersionString</key><string>0.1.4</string>
             <key>LSApplicationCategoryType</key><string>public.app-category.entertainment</string>
             <key>NSHighResolutionCapable</key><true/>
           </dict>
@@ -124,7 +128,11 @@ jobs:
           Copy-Item "$env:MPV_LIB_DIR\libmpv-2.dll" "dist-win\libmpv-2.dll"
           Copy-Item "dist-win\*" "target\dist-win\"
           choco install nsis -y
-          & "C:\Program Files (x86)\NSIS\makensis.exe" packaging/windows/folio-installer.nsi
+          $makensis = (Get-Command makensis -ErrorAction SilentlyContinue)?.Source
+          if (-not $makensis) {
+            $makensis = (Get-ChildItem -Path "C:\Program Files (x86)\NSIS", "C:\Program Files\NSIS" -Filter "makensis.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          }
+          & $makensis packaging/windows/folio-installer.nsi
           Copy-Item "target\dist\Folio-Setup-x86_64.exe" "Folio-Setup-x86_64.exe"
       - name: Authenticode sign Windows binary (when Windows signing secrets are configured)
         if: env.WINDOWS_CERTIFICATE_BASE64 != ''
@@ -179,7 +187,7 @@ jobs:
           EOF
           cat > dist-linux/folio/DEBIAN/control << 'EOF'
           Package: folio
-          Version: 0.1.3
+          Version: 0.1.4
           Section: video
           Priority: optional
           Architecture: amd64
@@ -187,13 +195,13 @@ jobs:
           Maintainer: revi97
           Description: Local-only media player and library with fine-paper editorial design
           EOF
-          dpkg-deb --build dist-linux/folio Folio-linux-0.1.3-amd64.deb
+          dpkg-deb --build dist-linux/folio Folio-linux-0.1.4-amd64.deb
           tar -C dist-linux/folio/usr/bin -czf Folio-linux-x86_64.tar.gz folio
       - uses: actions/upload-artifact@v4
         with:
           name: Folio-linux-x86_64
           path: |
-            Folio-linux-0.1.3-amd64.deb
+            Folio-linux-0.1.4-amd64.deb
             Folio-linux-x86_64.tar.gz
 
   release:
