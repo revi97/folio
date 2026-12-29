@@ -1,5 +1,5 @@
 cask "folio" do
-  version "0.1.0"
+  version "0.1.1"
 
   on_arm do
     sha256 "387fb294447d9561d9037d89486fd63e492900c0641936729fce0ac3d7793fa4"
