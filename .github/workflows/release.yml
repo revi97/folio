@@ -20,7 +20,7 @@ jobs:
             runner: macos-15-intel
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -54,8 +54,8 @@ jobs:
             <key>CFBundleIconFile</key><string>folio</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-            <key>CFBundleVersion</key><string>0.1.4</string>
-            <key>CFBundleShortVersionString</key><string>0.1.4</string>
+            <key>CFBundleVersion</key><string>0.1.5</string>
+            <key>CFBundleShortVersionString</key><string>0.1.5</string>
             <key>LSApplicationCategoryType</key><string>public.app-category.entertainment</string>
             <key>NSHighResolutionCapable</key><true/>
           </dict>
@@ -105,7 +105,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-gnu
@@ -127,11 +127,23 @@ jobs:
           Copy-Item "target\x86_64-pc-windows-gnu\release\folio.exe" "dist-win\folio.exe"
           Copy-Item "$env:MPV_LIB_DIR\libmpv-2.dll" "dist-win\libmpv-2.dll"
           Copy-Item "dist-win\*" "target\dist-win\"
-          choco install nsis -y
-          $makensis = (Get-Command makensis -ErrorAction SilentlyContinue)?.Source
-          if (-not $makensis) {
-            $makensis = (Get-ChildItem -Path "C:\Program Files (x86)\NSIS", "C:\Program Files\NSIS" -Filter "makensis.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          $candidates = @(
+            (Get-Command makensis -ErrorAction SilentlyContinue).Source,
+            "C:\ProgramData\chocolatey\bin\makensis.exe",
+            "C:\Program Files (x86)\NSIS\makensis.exe",
+            "C:\Program Files\NSIS\makensis.exe"
+          ) | Where-Object { $_ -and (Test-Path $_) }
+          if (-not $candidates) {
+            choco install nsis -y --no-progress
+            $candidates = @(
+              "C:\ProgramData\chocolatey\bin\makensis.exe",
+              "C:\Program Files (x86)\NSIS\makensis.exe",
+              "C:\Program Files\NSIS\makensis.exe"
+            ) | Where-Object { Test-Path $_ }
           }
+          $makensis = $candidates | Select-Object -First 1
+          if (-not $makensis) { throw "makensis.exe not found" }
+          Write-Host "Using makensis: $makensis"
           & $makensis packaging/windows/folio-installer.nsi
           Copy-Item "target\dist\Folio-Setup-x86_64.exe" "Folio-Setup-x86_64.exe"
       - name: Authenticode sign Windows binary (when Windows signing secrets are configured)
@@ -159,7 +171,7 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-unknown-linux-gnu
@@ -187,7 +199,7 @@ jobs:
           EOF
           cat > dist-linux/folio/DEBIAN/control << 'EOF'
           Package: folio
-          Version: 0.1.4
+          Version: 0.1.5
           Section: video
           Priority: optional
           Architecture: amd64
@@ -195,13 +207,13 @@ jobs:
           Maintainer: revi97
           Description: Local-only media player and library with fine-paper editorial design
           EOF
-          dpkg-deb --build dist-linux/folio Folio-linux-0.1.4-amd64.deb
+          dpkg-deb --build dist-linux/folio Folio-linux-0.1.5-amd64.deb
           tar -C dist-linux/folio/usr/bin -czf Folio-linux-x86_64.tar.gz folio
       - uses: actions/upload-artifact@v4
         with:
           name: Folio-linux-x86_64
           path: |
-            Folio-linux-0.1.4-amd64.deb
+            Folio-linux-0.1.5-amd64.deb
             Folio-linux-x86_64.tar.gz
 
   release:

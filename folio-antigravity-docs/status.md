@@ -69,3 +69,4 @@
 | 2026-12-29 | Release v0.1.2: Added `linux` CI job (`ubuntu-24.04` building `Folio-linux-0.1.2-amd64.deb` and `Folio-linux-x86_64.tar.gz`), updated `README.md`, and bumped version to `0.1.2` | Pushed to GitHub (`main` + `v0.1.2`) |
 | 2026-12-29 | Release v0.1.3: Fixed Windows CI `libmpv` download URL (switched from 404 SourceForge URL to `shinchiro/mpv-winbuild-cmake` GitHub API) + `x86_64-pc-windows-gnu` target, switched deprecated `macos-13` runner to `macos-15-intel`, and bumped version to `0.1.3` | Pushed to GitHub (`main` + `v0.1.3`) |
 | 2026-12-29 | Release v0.1.4: Fixed Windows NSIS `makensis` path lookup, made macOS `brew install` idempotent (`fail-fast: false`), and bumped version to `0.1.4` | Pushed to GitHub (`main` + `v0.1.4`) |
+| 2026-12-29 | Release v0.1.5: Updated `actions/checkout` from `v4` to `v5` (Node.js 24), added Chocolatey shim fallback for `makensis.exe`, and bumped version to `0.1.5` | Pushed to GitHub (`main` + `v0.1.5`) |
