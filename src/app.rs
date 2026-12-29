@@ -571,7 +571,7 @@ impl eframe::App for FolioApp {
                 if !self.sidebar_open {
                     ui.horizontal(|ui| {
                         let reopen_btn = egui::Button::new(
-                            egui::RichText::new("◧  Show Sidebar")
+                            egui::RichText::new("»  Show Sidebar")
                                 .font(crate::design::typography::body(12.5))
                                 .color(tokens.text),
                         )

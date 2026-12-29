@@ -184,7 +184,7 @@ pub fn render_video_player(
 
     // Minimal, centered floating bottom control bar
     let bar_width = (available.width() - 48.0).clamp(320.0, 780.0);
-    let bar_height = 88.0;
+    let bar_height = 84.0;
     let bar_left = available.center().x - bar_width * 0.5;
     let bar_rect = Rect::from_min_size(
         Pos2::new(bar_left, available.bottom() - bar_height - 18.0),
@@ -193,6 +193,9 @@ pub fn render_video_player(
 
     ui.scope_builder(egui::UiBuilder::new().max_rect(bar_rect), |ui| {
         let mut visuals = egui::Visuals::dark();
+        visuals.override_text_color = Some(Color32::from_rgb(240, 238, 234));
+        visuals.window_fill = Color32::from_rgb(24, 26, 32);
+        visuals.window_stroke = hud_border;
         visuals.widgets.inactive.bg_fill = ghost_fill;
         visuals.widgets.inactive.weak_bg_fill = ghost_fill;
         visuals.widgets.inactive.bg_stroke = Stroke::NONE;
@@ -201,7 +204,15 @@ pub fn render_video_player(
         visuals.widgets.hovered.weak_bg_fill = Color32::from_rgba_unmultiplied(255, 255, 255, 38);
         visuals.widgets.hovered.bg_stroke = Stroke::NONE;
         visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
+        visuals.widgets.active.bg_fill = t.accent;
+        visuals.widgets.active.weak_bg_fill = t.accent;
+        visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, t.on_accent);
+        visuals.selection.bg_fill = t.accent;
+        visuals.selection.stroke = Stroke::new(1.0_f32, t.on_accent);
         ui.style_mut().visuals = visuals;
+        ui.style_mut().spacing.interact_size.y = 28.0;
+        ui.style_mut().spacing.button_padding = egui::vec2(10.0, 4.0);
+
         egui::Frame::NONE
             .fill(hud_bg)
             .stroke(hud_border)
@@ -209,202 +220,235 @@ pub fn render_video_player(
             .inner_margin(egui::Margin::symmetric(18, 12))
             .show(ui, |ui| {
                 // Row 1: aligned timeline + timestamps
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(format_duration_secs(vp.position_secs))
-                            .font(typography::mono(11.5))
-                            .color(Color32::WHITE),
-                    );
-                    let mut pos = vp.position_secs as f32;
-                    let slider_w = (ui.available_width() - 56.0).max(120.0);
-                    ui.spacing_mut().slider_width = slider_w;
-                    let slider =
-                        egui::Slider::new(&mut pos, 0.0..=(vp.duration_secs.max(1) as f32))
-                            .show_value(false);
-                    let resp = ui.add(slider);
-                    if resp.changed() {
-                        vp.position_secs = pos.round() as u32;
-                        #[cfg(not(feature = "mock"))]
-                        if let Some(player) = mpv {
-                            player.seek_absolute(f64::from(pos));
+                ui.allocate_ui_with_layout(
+                    egui::vec2(ui.available_width(), 24.0),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        ui.label(
+                            RichText::new(format_duration_secs(vp.position_secs))
+                                .font(typography::mono(11.5))
+                                .color(Color32::WHITE),
+                        );
+                        let mut pos = vp.position_secs as f32;
+                        let slider_w = (ui.available_width() - 56.0).max(120.0);
+                        ui.spacing_mut().slider_width = slider_w;
+                        let slider =
+                            egui::Slider::new(&mut pos, 0.0..=(vp.duration_secs.max(1) as f32))
+                                .show_value(false);
+                        let resp = ui.add(slider);
+                        if resp.changed() {
+                            vp.position_secs = pos.round() as u32;
+                            #[cfg(not(feature = "mock"))]
+                            if let Some(player) = mpv {
+                                player.seek_absolute(f64::from(pos));
+                            }
                         }
-                    }
-                    ui.label(
-                        RichText::new(format_duration_secs(vp.duration_secs))
-                            .font(typography::mono(11.5))
-                            .color(hud_muted),
-                    );
-                });
+                        ui.label(
+                            RichText::new(format_duration_secs(vp.duration_secs))
+                                .font(typography::mono(11.5))
+                                .color(hud_muted),
+                        );
+                    },
+                );
 
                 ui.add_space(6.0);
 
-                // Row 2: minimal transport on left, compact selectors + overflow on right
-                ui.horizontal(|ui| {
-                    let play_label = if vp.playing { "⏸" } else { "▶" };
-                    if ui
-                        .add(
-                            egui::Button::new(
-                                RichText::new(play_label)
-                                    .font(typography::body(14.0))
-                                    .color(t.on_accent),
+                // Row 2: uniform-height aligned transport on left, selectors + overflow on right
+                ui.allocate_ui_with_layout(
+                    egui::vec2(ui.available_width(), 28.0),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        let play_label = if vp.playing { "⏸" } else { "▶" };
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new(play_label)
+                                        .font(typography::body(13.5))
+                                        .color(t.on_accent),
+                                )
+                                .fill(t.accent)
+                                .stroke(Stroke::NONE)
+                                .corner_radius(CornerRadius::same(14))
+                                .min_size(egui::vec2(34.0, 28.0)),
                             )
-                            .fill(t.accent)
-                            .stroke(Stroke::NONE)
-                            .corner_radius(CornerRadius::same(16))
-                            .min_size(egui::vec2(34.0, 28.0)),
-                        )
-                        .clicked()
-                    {
-                        vp.playing = !vp.playing;
-                        #[cfg(not(feature = "mock"))]
-                        if let Some(player) = mpv {
-                            player.set_paused(!vp.playing);
+                            .clicked()
+                        {
+                            vp.playing = !vp.playing;
+                            #[cfg(not(feature = "mock"))]
+                            if let Some(player) = mpv {
+                                player.set_paused(!vp.playing);
+                            }
                         }
-                    }
 
-                    if ui
-                        .add(
-                            egui::Button::new(
-                                RichText::new("-10s")
-                                    .font(typography::body(12.0))
-                                    .color(Color32::WHITE),
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new("-10s")
+                                        .font(typography::body(12.0))
+                                        .color(Color32::WHITE),
+                                )
+                                .fill(ghost_fill)
+                                .stroke(Stroke::NONE)
+                                .corner_radius(CornerRadius::same(6))
+                                .min_size(egui::vec2(44.0, 28.0)),
                             )
-                            .fill(ghost_fill)
-                            .stroke(Stroke::NONE)
-                            .corner_radius(CornerRadius::same(6)),
-                        )
-                        .clicked()
-                    {
-                        vp.position_secs = vp.position_secs.saturating_sub(10);
-                        #[cfg(not(feature = "mock"))]
-                        if let Some(player) = mpv {
-                            player.seek_absolute(f64::from(vp.position_secs));
+                            .clicked()
+                        {
+                            vp.position_secs = vp.position_secs.saturating_sub(10);
+                            #[cfg(not(feature = "mock"))]
+                            if let Some(player) = mpv {
+                                player.seek_absolute(f64::from(vp.position_secs));
+                            }
                         }
-                    }
 
-                    if ui
-                        .add(
-                            egui::Button::new(
-                                RichText::new("+10s")
-                                    .font(typography::body(12.0))
-                                    .color(Color32::WHITE),
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new("+10s")
+                                        .font(typography::body(12.0))
+                                        .color(Color32::WHITE),
+                                )
+                                .fill(ghost_fill)
+                                .stroke(Stroke::NONE)
+                                .corner_radius(CornerRadius::same(6))
+                                .min_size(egui::vec2(44.0, 28.0)),
                             )
-                            .fill(ghost_fill)
-                            .stroke(Stroke::NONE)
-                            .corner_radius(CornerRadius::same(6)),
-                        )
-                        .clicked()
-                    {
-                        vp.position_secs = (vp.position_secs + 10).min(vp.duration_secs);
-                        #[cfg(not(feature = "mock"))]
-                        if let Some(player) = mpv {
-                            player.seek_absolute(f64::from(vp.position_secs));
+                            .clicked()
+                        {
+                            vp.position_secs = (vp.position_secs + 10).min(vp.duration_secs);
+                            #[cfg(not(feature = "mock"))]
+                            if let Some(player) = mpv {
+                                player.seek_absolute(f64::from(vp.position_secs));
+                            }
                         }
-                    }
 
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        // Overflow menu for secondary controls (keeps HUD minimal)
-                        ui.menu_button(
-                            RichText::new("⋯")
-                                .font(typography::body(14.0))
-                                .color(Color32::WHITE),
-                            |ui| {
-                                if ui.button("Frame step (+1)").clicked() {
-                                    vp.playing = false;
-                                    vp.frame_step_count += 1;
-                                    vp.last_action_note =
-                                        Some(format!("Stepped frame #{}", vp.frame_step_count));
-                                    ui.close_menu();
-                                }
-                                let ab_label = match vp.ab_loop {
-                                    AbLoopState::Off => "Set A-B Loop (Point A)",
-                                    AbLoopState::PointA(_) => "Set A-B Loop (Point B)",
-                                    AbLoopState::Active(_, _) => "Clear A-B Loop",
-                                };
-                                if ui.button(ab_label).clicked() {
-                                    vp.ab_loop = match vp.ab_loop {
-                                        AbLoopState::Off => AbLoopState::PointA(vp.position_secs),
-                                        AbLoopState::PointA(a) => {
-                                            AbLoopState::Active(a, vp.position_secs)
-                                        }
-                                        AbLoopState::Active(_, _) => AbLoopState::Off,
-                                    };
-                                    ui.close_menu();
-                                }
-                                if ui.button("Save screenshot").clicked() {
-                                    vp.last_action_note =
-                                        Some("Saved frame screenshot.".to_owned());
-                                    ui.close_menu();
-                                }
-                                if ui
-                                    .button(if vp.pip {
-                                        "Exit PiP"
-                                    } else {
-                                        "Picture-in-Picture"
-                                    })
-                                    .clicked()
-                                {
-                                    vp.pip = !vp.pip;
-                                    ui.close_menu();
-                                }
-                                ui.checkbox(&mut vp.hw_decode, "Hardware decoding");
-                            },
-                        );
-
-                        // Subtitle track
-                        egui::ComboBox::from_id_salt("vp_sub")
-                            .selected_text(
-                                RichText::new(format!(
-                                    "Sub: {}",
-                                    vp.subtitle_tracks[vp.subtitle_track]
-                                ))
-                                .font(typography::body(12.0))
-                                .color(Color32::WHITE),
-                            )
-                            .width(108.0)
-                            .show_ui(ui, |ui| {
-                                for (i, label) in vp.subtitle_tracks.iter().enumerate() {
-                                    ui.selectable_value(&mut vp.subtitle_track, i, label);
-                                }
-                            });
-
-                        // Audio track
-                        egui::ComboBox::from_id_salt("vp_audio")
-                            .selected_text(
-                                RichText::new("Audio")
-                                    .font(typography::body(12.0))
-                                    .color(Color32::WHITE),
-                            )
-                            .width(72.0)
-                            .show_ui(ui, |ui| {
-                                for (i, label) in vp.audio_tracks.iter().enumerate() {
-                                    ui.selectable_value(&mut vp.audio_track, i, label);
-                                }
-                            });
-
-                        // Speed
-                        egui::ComboBox::from_id_salt("vp_speed")
-                            .selected_text(
-                                RichText::new(format!("{:.2}x", vp.speed))
-                                    .font(typography::mono(11.5))
-                                    .color(Color32::WHITE),
-                            )
-                            .width(62.0)
-                            .show_ui(ui, |ui| {
-                                for s in [0.25, 0.5, 1.0, 1.25, 1.5, 2.0, 4.0] {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            // Overflow menu using ASCII "..." (renders cleanly in Inter)
+                            ui.menu_button(
+                                RichText::new("...")
+                                    .font(typography::body(13.0))
+                                    .color(Color32::WHITE)
+                                    .strong(),
+                                |ui| {
                                     if ui
-                                        .selectable_value(&mut vp.speed, s, format!("{s:.2}x"))
+                                        .button(
+                                            RichText::new("Frame step (+1)").color(Color32::WHITE),
+                                        )
                                         .clicked()
                                     {
-                                        #[cfg(not(feature = "mock"))]
-                                        if let Some(player) = mpv {
-                                            player.set_speed(f64::from(s));
+                                        vp.playing = false;
+                                        vp.frame_step_count += 1;
+                                        vp.last_action_note =
+                                            Some(format!("Stepped frame #{}", vp.frame_step_count));
+                                        ui.close_menu();
+                                    }
+                                    let ab_label = match vp.ab_loop {
+                                        AbLoopState::Off => "Set A-B Loop (Point A)",
+                                        AbLoopState::PointA(_) => "Set A-B Loop (Point B)",
+                                        AbLoopState::Active(_, _) => "Clear A-B Loop",
+                                    };
+                                    if ui
+                                        .button(RichText::new(ab_label).color(Color32::WHITE))
+                                        .clicked()
+                                    {
+                                        vp.ab_loop = match vp.ab_loop {
+                                            AbLoopState::Off => {
+                                                AbLoopState::PointA(vp.position_secs)
+                                            }
+                                            AbLoopState::PointA(a) => {
+                                                AbLoopState::Active(a, vp.position_secs)
+                                            }
+                                            AbLoopState::Active(_, _) => AbLoopState::Off,
+                                        };
+                                        ui.close_menu();
+                                    }
+                                    if ui
+                                        .button(
+                                            RichText::new("Save screenshot").color(Color32::WHITE),
+                                        )
+                                        .clicked()
+                                    {
+                                        vp.last_action_note =
+                                            Some("Saved frame screenshot.".to_owned());
+                                        ui.close_menu();
+                                    }
+                                    if ui
+                                        .button(
+                                            RichText::new(if vp.pip {
+                                                "Exit PiP"
+                                            } else {
+                                                "Picture-in-Picture"
+                                            })
+                                            .color(Color32::WHITE),
+                                        )
+                                        .clicked()
+                                    {
+                                        vp.pip = !vp.pip;
+                                        ui.close_menu();
+                                    }
+                                    ui.checkbox(
+                                        &mut vp.hw_decode,
+                                        RichText::new("Hardware decoding").color(Color32::WHITE),
+                                    );
+                                },
+                            );
+
+                            // Subtitle track
+                            egui::ComboBox::from_id_salt("vp_sub")
+                                .selected_text(
+                                    RichText::new(format!(
+                                        "Sub: {}",
+                                        vp.subtitle_tracks[vp.subtitle_track]
+                                    ))
+                                    .font(typography::body(12.0))
+                                    .color(Color32::WHITE),
+                                )
+                                .width(114.0)
+                                .show_ui(ui, |ui| {
+                                    for (i, label) in vp.subtitle_tracks.iter().enumerate() {
+                                        let text = RichText::new(label).color(Color32::WHITE);
+                                        ui.selectable_value(&mut vp.subtitle_track, i, text);
+                                    }
+                                });
+
+                            // Audio track
+                            egui::ComboBox::from_id_salt("vp_audio")
+                                .selected_text(
+                                    RichText::new("Audio")
+                                        .font(typography::body(12.0))
+                                        .color(Color32::WHITE),
+                                )
+                                .width(72.0)
+                                .show_ui(ui, |ui| {
+                                    for (i, label) in vp.audio_tracks.iter().enumerate() {
+                                        let text = RichText::new(label).color(Color32::WHITE);
+                                        ui.selectable_value(&mut vp.audio_track, i, text);
+                                    }
+                                });
+
+                            // Speed
+                            egui::ComboBox::from_id_salt("vp_speed")
+                                .selected_text(
+                                    RichText::new(format!("{:.2}x", vp.speed))
+                                        .font(typography::mono(11.5))
+                                        .color(Color32::WHITE),
+                                )
+                                .width(64.0)
+                                .show_ui(ui, |ui| {
+                                    for s in [0.25, 0.5, 1.0, 1.25, 1.5, 2.0, 4.0] {
+                                        let text =
+                                            RichText::new(format!("{s:.2}x")).color(Color32::WHITE);
+                                        if ui.selectable_value(&mut vp.speed, s, text).clicked() {
+                                            #[cfg(not(feature = "mock"))]
+                                            if let Some(player) = mpv {
+                                                player.set_speed(f64::from(s));
+                                            }
                                         }
                                     }
-                                }
-                            });
-                    });
-                });
+                                });
+                        });
+                    },
+                );
             });
     });
 }

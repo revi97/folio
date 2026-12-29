@@ -29,7 +29,7 @@ pub fn render_sidebar(
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let toggle = egui::Button::new(
-                RichText::new("◧")
+                RichText::new("«")
                     .font(typography::body(14.0))
                     .color(t.text_muted),
             )
