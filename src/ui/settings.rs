@@ -1,0 +1,332 @@
+use egui::{CornerRadius, RichText, Stroke, Ui};
+
+use crate::design::states::ScreenState;
+use crate::design::typography;
+use crate::model::{FolderEntry, FolderKind, LibraryData};
+use crate::theme::{ThemeId, ThemeMode, ThemeTokens};
+use crate::ui::UiAction;
+
+pub struct SettingsState {
+    pub daily_scan: bool,
+    pub reduced_motion: bool,
+    pub hw_decode_default: bool,
+    pub last_scan_note: String,
+    pub new_folder_path: String,
+    pub new_folder_kind: FolderKind,
+}
+
+impl Default for SettingsState {
+    fn default() -> Self {
+        Self {
+            daily_scan: true,
+            reduced_motion: false,
+            hw_decode_default: true,
+            last_scan_note: "Last scan: Today, 09:16 (no changes pending)".to_owned(),
+            new_folder_path: String::new(),
+            new_folder_kind: FolderKind::Mixed,
+        }
+    }
+}
+
+pub fn render_settings(
+    ui: &mut Ui,
+    t: &ThemeTokens,
+    lib: &mut LibraryData,
+    theme_mode: &mut ThemeMode,
+    screen_state: &mut ScreenState,
+    settings: &mut SettingsState,
+    actions: &mut Vec<UiAction>,
+) {
+    ui.label(
+        RichText::new("Settings")
+            .font(typography::display(28.0))
+            .color(t.text),
+    );
+    ui.add_space(12.0);
+
+    // 1. Folders & Scanning
+    egui::Frame::NONE
+        .fill(t.card)
+        .stroke(Stroke::new(1.0_f32, t.rule))
+        .corner_radius(CornerRadius::same(12))
+        .inner_margin(egui::Margin::symmetric(20, 16))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new("Library Folders")
+                        .font(typography::display(20.0))
+                        .color(t.text),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new("Scan now")
+                                    .font(typography::body(13.0))
+                                    .color(t.on_accent),
+                            )
+                            .fill(t.accent)
+                            .corner_radius(CornerRadius::same(8)),
+                        )
+                        .clicked()
+                    {
+                        actions.push(UiAction::ScanNow);
+                        settings.last_scan_note =
+                            "Incremental scan completed (mock preview).".to_owned();
+                    }
+                });
+            });
+            ui.label(
+                RichText::new("Folio reads only the folders you add. Media files are never modified or deleted.")
+                    .font(typography::body(12.5))
+                    .color(t.text_muted),
+            );
+            ui.add_space(10.0);
+
+            let mut remove_idx: Option<usize> = None;
+            for (idx, folder) in lib.folders.iter_mut().enumerate() {
+                egui::Frame::NONE
+                    .fill(t.surface)
+                    .stroke(Stroke::new(1.0_f32, t.rule))
+                    .corner_radius(CornerRadius::same(8))
+                    .inner_margin(egui::Margin::symmetric(12, 8))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                ui.label(
+                                    RichText::new(&folder.path)
+                                        .font(typography::mono(12.5))
+                                        .color(t.text),
+                                );
+                                let status = if folder.offline {
+                                    "Offline — drive disconnected"
+                                } else if folder.excluded {
+                                    "Excluded from scans"
+                                } else {
+                                    "Active"
+                                };
+                                ui.label(
+                                    RichText::new(format!(
+                                        "{} • {} items • {} • {}",
+                                        folder.kind.label(),
+                                        folder.item_count,
+                                        folder.last_scan,
+                                        status
+                                    ))
+                                    .font(typography::body(11.5))
+                                    .color(if folder.offline { t.warning } else { t.text_muted }),
+                                );
+                            });
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui.small_button("Remove").clicked() {
+                                        remove_idx = Some(idx);
+                                    }
+                                    let ex_label = if folder.excluded { "Include" } else { "Exclude" };
+                                    if ui.small_button(ex_label).clicked() {
+                                        folder.excluded = !folder.excluded;
+                                    }
+                                },
+                            );
+                        });
+                    });
+                ui.add_space(6.0);
+            }
+            if let Some(idx) = remove_idx {
+                lib.folders.remove(idx);
+            }
+
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut settings.new_folder_path)
+                        .hint_text("/path/to/media/folder")
+                        .desired_width(260.0),
+                );
+                egui::ComboBox::from_id_salt("new_folder_kind")
+                    .selected_text(settings.new_folder_kind.label())
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(
+                            &mut settings.new_folder_kind,
+                            FolderKind::Video,
+                            "Video",
+                        );
+                        ui.selectable_value(
+                            &mut settings.new_folder_kind,
+                            FolderKind::Music,
+                            "Music",
+                        );
+                        ui.selectable_value(
+                            &mut settings.new_folder_kind,
+                            FolderKind::Mixed,
+                            "Mixed",
+                        );
+                    });
+                if ui.button("+ Add folder").clicked() && !settings.new_folder_path.trim().is_empty()
+                {
+                    lib.folders.push(FolderEntry {
+                        path: settings.new_folder_path.trim().to_owned(),
+                        kind: settings.new_folder_kind,
+                        excluded: false,
+                        item_count: 0,
+                        last_scan: "Pending".to_owned(),
+                        offline: false,
+                    });
+                    settings.new_folder_path.clear();
+                }
+            });
+
+            ui.add_space(8.0);
+            ui.checkbox(
+                &mut settings.daily_scan,
+                "Scan once a day while open (and on launch if >24h since last scan)",
+            );
+            ui.label(
+                RichText::new(&settings.last_scan_note)
+                    .font(typography::body(12.0))
+                    .color(t.text_muted),
+            );
+        });
+
+    ui.add_space(16.0);
+
+    // 2. Appearance & Themes
+    egui::Frame::NONE
+        .fill(t.card)
+        .stroke(Stroke::new(1.0_f32, t.rule))
+        .corner_radius(CornerRadius::same(12))
+        .inner_margin(egui::Margin::symmetric(20, 16))
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new("Appearance & Themes")
+                    .font(typography::display(20.0))
+                    .color(t.text),
+            );
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                let follow = *theme_mode == ThemeMode::FollowSystem;
+                if ui
+                    .add(
+                        egui::Button::new(
+                            RichText::new("Follow System")
+                                .font(typography::body(13.0))
+                                .color(if follow { t.on_accent } else { t.text }),
+                        )
+                        .fill(if follow { t.accent } else { t.surface })
+                        .stroke(Stroke::new(1.0_f32, t.rule))
+                        .corner_radius(CornerRadius::same(8)),
+                    )
+                    .clicked()
+                {
+                    *theme_mode = ThemeMode::FollowSystem;
+                }
+
+                for id in ThemeId::ALL {
+                    let tok = id.tokens();
+                    let active = *theme_mode == ThemeMode::Fixed(id);
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new(tok.name)
+                                    .font(typography::body(13.0))
+                                    .color(if active { t.on_accent } else { t.text }),
+                            )
+                            .fill(if active { t.accent } else { t.surface })
+                            .stroke(Stroke::new(1.0_f32, t.rule))
+                            .corner_radius(CornerRadius::same(8)),
+                        )
+                        .clicked()
+                    {
+                        *theme_mode = ThemeMode::Fixed(id);
+                    }
+                }
+            });
+            ui.add_space(8.0);
+            ui.checkbox(&mut settings.reduced_motion, "Reduced motion");
+            ui.checkbox(
+                &mut settings.hw_decode_default,
+                "Hardware video decoding by default",
+            );
+        });
+
+    ui.add_space(16.0);
+
+    // 3. UI Preview State Toggle (for Phase 1 inspection of Empty / Loading / Scanning / Error)
+    egui::Frame::NONE
+        .fill(t.card)
+        .stroke(Stroke::new(1.0_f32, t.rule))
+        .corner_radius(CornerRadius::same(12))
+        .inner_margin(egui::Margin::symmetric(20, 16))
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new("Preview Library State (Mock Mode)")
+                    .font(typography::display(18.0))
+                    .color(t.text),
+            );
+            ui.label(
+                RichText::new("Switch between Ready, Empty, Loading, Scanning, and Error states across all library screens.")
+                    .font(typography::body(12.5))
+                    .color(t.text_muted),
+            );
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                for st in ScreenState::ALL {
+                    let active = *screen_state == st;
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new(st.label())
+                                    .font(typography::body(12.5))
+                                    .color(if active { t.on_accent } else { t.text }),
+                            )
+                            .fill(if active { t.accent } else { t.surface })
+                            .stroke(Stroke::new(1.0_f32, t.rule))
+                            .corner_radius(CornerRadius::same(8)),
+                        )
+                        .clicked()
+                    {
+                        *screen_state = st;
+                    }
+                }
+            });
+        });
+
+    ui.add_space(16.0);
+
+    // 4. Keyboard Shortcuts Reference
+    egui::Frame::NONE
+        .fill(t.card)
+        .stroke(Stroke::new(1.0_f32, t.rule))
+        .corner_radius(CornerRadius::same(12))
+        .inner_margin(egui::Margin::symmetric(20, 16))
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new("Keyboard Shortcuts")
+                    .font(typography::display(18.0))
+                    .color(t.text),
+            );
+            ui.add_space(6.0);
+            for (key, desc) in [
+                ("Space", "Play / Pause"),
+                ("Left / Right", "Seek -10s / +10s"),
+                ("Up / Down", "Volume +5% / -5%"),
+                ("F", "Toggle Fullscreen"),
+                ("M", "Mute / Unmute"),
+                ("Esc", "Exit player / Close detail"),
+            ] {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(format!("{key:<14}"))
+                            .font(typography::mono(12.5))
+                            .color(t.accent),
+                    );
+                    ui.label(
+                        RichText::new(desc)
+                            .font(typography::body(13.0))
+                            .color(t.text),
+                    );
+                });
+            }
+        });
+}

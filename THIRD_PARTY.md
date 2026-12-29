@@ -7,4 +7,6 @@ All dependencies will be pinned in `Cargo.toml` and `Cargo.lock` and listed here
 - **Inter** — SIL Open Font License 1.1 (OFL-1.1)
 
 ## Rust Crates & Native Libraries
-*(To be populated as dependencies are added in Phase 1–3.)*
+- `eframe = "=0.31.1"` — MIT / Apache-2.0
+- `egui = "=0.31.1"` — MIT / Apache-2.0
+- `image = "=0.25.6"` — MIT / Apache-2.0

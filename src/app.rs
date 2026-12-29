@@ -1,0 +1,606 @@
+use std::path::PathBuf;
+
+use egui::{CornerRadius, Key, Margin, Stroke};
+
+use crate::design::grain::PaperGrain;
+use crate::design::states::ScreenState;
+use crate::design::typography;
+#[cfg(not(feature = "mock"))]
+use crate::model::{AbLoopState, RepeatMode};
+use crate::model::{LibraryData, MusicPlayerState, VideoPlayerState};
+use crate::theme::{self, ThemeId, ThemeMode};
+use crate::ui::films::FilmSort;
+use crate::ui::music::MusicTab;
+use crate::ui::settings::SettingsState;
+use crate::ui::{DetailTarget, Screen, UiAction};
+
+#[derive(Debug, Clone)]
+struct ScreenshotPlan {
+    dir: PathBuf,
+    steps: Vec<(ThemeId, Screen)>,
+    index: usize,
+    wait_frames: u8,
+    requested: bool,
+}
+
+impl ScreenshotPlan {
+    fn new(dir: PathBuf) -> Self {
+        let screens = [
+            Screen::Home,
+            Screen::Films,
+            Screen::Shows,
+            Screen::Music,
+            Screen::Playlists,
+            Screen::Liked,
+            Screen::Search,
+            Screen::Settings,
+            Screen::VideoPlayer,
+            Screen::MusicPlayer,
+        ];
+        let mut steps = Vec::new();
+        for theme in [ThemeId::Paper, ThemeId::Ink] {
+            for screen in screens {
+                steps.push((theme, screen));
+            }
+        }
+        Self {
+            dir,
+            steps,
+            index: 0,
+            wait_frames: 2,
+            requested: false,
+        }
+    }
+}
+
+pub struct FolioApp {
+    theme_mode: ThemeMode,
+    active_screen: Screen,
+    detail: Option<DetailTarget>,
+    screen_state: ScreenState,
+    library: LibraryData,
+    video_player: VideoPlayerState,
+    music_player: MusicPlayerState,
+    grain: PaperGrain,
+    film_genre: String,
+    film_sort: FilmSort,
+    selected_season: u16,
+    music_tab: MusicTab,
+    new_playlist_name: String,
+    playlist_note: Option<String>,
+    search_query: String,
+    settings: SettingsState,
+    last_applied_theme: Option<ThemeId>,
+    screenshot_plan: Option<ScreenshotPlan>,
+}
+
+impl FolioApp {
+    pub fn new(cc: &eframe::CreationContext<'_>, screenshot_dir: Option<PathBuf>) -> Self {
+        typography::install_fonts(&cc.egui_ctx);
+
+        #[cfg(feature = "mock")]
+        let (library, video_player, music_player, screen_state) = (
+            crate::model::mock::mock_library(),
+            crate::model::mock::mock_video_player(),
+            crate::model::mock::mock_music_player(),
+            ScreenState::Ready,
+        );
+
+        #[cfg(not(feature = "mock"))]
+        let (library, video_player, music_player, screen_state) = (
+            LibraryData {
+                folders: Vec::new(),
+                films: Vec::new(),
+                shows: Vec::new(),
+                albums: Vec::new(),
+                tracks: Vec::new(),
+                playlists: Vec::new(),
+            },
+            default_video_state(),
+            default_music_state(),
+            ScreenState::Empty,
+        );
+
+        let screenshot_plan = screenshot_dir.map(ScreenshotPlan::new);
+
+        Self {
+            theme_mode: ThemeMode::default(),
+            active_screen: Screen::Home,
+            detail: None,
+            screen_state,
+            library,
+            video_player,
+            music_player,
+            grain: PaperGrain::default(),
+            film_genre: "All".to_owned(),
+            film_sort: FilmSort::Title,
+            selected_season: 1,
+            music_tab: MusicTab::Albums,
+            new_playlist_name: String::new(),
+            playlist_note: None,
+            search_query: String::new(),
+            settings: SettingsState::default(),
+            last_applied_theme: None,
+            screenshot_plan,
+        }
+    }
+
+    fn handle_shortcuts(&mut self, ctx: &egui::Context) {
+        if ctx.wants_keyboard_input() {
+            return;
+        }
+        ctx.input(|i| {
+            if i.key_pressed(Key::Escape) {
+                if self.detail.is_some() {
+                    self.detail = None;
+                } else if self.active_screen == Screen::VideoPlayer
+                    || self.active_screen == Screen::MusicPlayer
+                {
+                    self.active_screen = Screen::Home;
+                }
+            }
+            if i.key_pressed(Key::Space) {
+                if self.active_screen == Screen::VideoPlayer {
+                    self.video_player.playing = !self.video_player.playing;
+                } else {
+                    self.music_player.playing = !self.music_player.playing;
+                }
+            }
+            if i.key_pressed(Key::ArrowRight) && self.active_screen == Screen::VideoPlayer {
+                self.video_player.position_secs =
+                    (self.video_player.position_secs + 10).min(self.video_player.duration_secs);
+            }
+            if i.key_pressed(Key::ArrowLeft) && self.active_screen == Screen::VideoPlayer {
+                self.video_player.position_secs =
+                    self.video_player.position_secs.saturating_sub(10);
+            }
+            if i.key_pressed(Key::M) {
+                self.video_player.muted = !self.video_player.muted;
+            }
+            if i.key_pressed(Key::F) {
+                let is_fs = i.viewport().fullscreen.unwrap_or(false);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!is_fs));
+            }
+        });
+    }
+
+    fn process_actions(&mut self, actions: Vec<UiAction>) {
+        for action in actions {
+            match action {
+                UiAction::Navigate(screen) => {
+                    self.active_screen = screen;
+                    self.detail = None;
+                }
+                UiAction::OpenDetail(target) => {
+                    self.detail = Some(target);
+                    self.selected_season = 1;
+                }
+                UiAction::CloseDetail => {
+                    self.detail = None;
+                }
+                UiAction::PlayFilm(id) => {
+                    if let Some(film) = self.library.films.iter().find(|f| f.id == id) {
+                        self.video_player.title = film.title.clone();
+                        self.video_player.subtitle =
+                            format!("{} • {} • {}", film.director, film.year, film.resolution);
+                        self.video_player.duration_secs = u32::from(film.duration_mins) * 60;
+                        self.video_player.position_secs = film
+                            .progress
+                            .map(|p| (p * self.video_player.duration_secs as f32) as u32)
+                            .unwrap_or(0);
+                        self.video_player.playing = true;
+                        self.active_screen = Screen::VideoPlayer;
+                        self.detail = None;
+                    }
+                }
+                UiAction::PlayEpisode {
+                    show_id,
+                    episode_id,
+                } => {
+                    if let Some(show) = self.library.shows.iter().find(|s| s.id == show_id) {
+                        for season in &show.seasons {
+                            if let Some(ep) = season.episodes.iter().find(|e| e.id == episode_id) {
+                                self.video_player.title = format!(
+                                    "{} — S{:02}E{:02} {}",
+                                    show.title, ep.season_num, ep.episode_num, ep.title
+                                );
+                                self.video_player.subtitle =
+                                    format!("{} • {} min", show.genre, ep.duration_mins);
+                                self.video_player.duration_secs = u32::from(ep.duration_mins) * 60;
+                                self.video_player.position_secs = 0;
+                                self.video_player.playing = true;
+                                self.active_screen = Screen::VideoPlayer;
+                                self.detail = None;
+                                break;
+                            }
+                        }
+                    }
+                }
+                UiAction::PlayTrack(track_id) => {
+                    if let Some(idx) = self
+                        .music_player
+                        .queue_track_ids
+                        .iter()
+                        .position(|id| *id == track_id)
+                    {
+                        self.music_player.current_index = idx;
+                    } else {
+                        self.music_player.queue_track_ids.insert(0, track_id);
+                        self.music_player.current_index = 0;
+                    }
+                    self.music_player.position_secs = 0;
+                    self.music_player.playing = true;
+                }
+                UiAction::ToggleLikeFilm(id) => {
+                    if let Some(f) = self.library.films.iter_mut().find(|f| f.id == id) {
+                        f.liked = !f.liked;
+                    }
+                }
+                UiAction::ToggleLikeShow(id) => {
+                    if let Some(s) = self.library.shows.iter_mut().find(|s| s.id == id) {
+                        s.liked = !s.liked;
+                    }
+                }
+                UiAction::ToggleLikeAlbum(id) => {
+                    if let Some(a) = self.library.albums.iter_mut().find(|a| a.id == id) {
+                        a.liked = !a.liked;
+                    }
+                }
+                UiAction::ToggleLikeTrack(id) => {
+                    if let Some(tr) = self.library.tracks.iter_mut().find(|tr| tr.id == id) {
+                        tr.liked = !tr.liked;
+                    }
+                }
+                UiAction::ToggleEpisodeWatched {
+                    show_id,
+                    episode_id,
+                } => {
+                    if let Some(show) = self.library.shows.iter_mut().find(|s| s.id == show_id) {
+                        for season in &mut show.seasons {
+                            if let Some(ep) =
+                                season.episodes.iter_mut().find(|e| e.id == episode_id)
+                            {
+                                ep.watched = !ep.watched;
+                            }
+                        }
+                    }
+                }
+                UiAction::ScanNow => {}
+            }
+        }
+    }
+
+    fn step_screenshots(&mut self, ctx: &egui::Context) {
+        let Some(plan) = self.screenshot_plan.as_mut() else {
+            return;
+        };
+        if plan.index >= plan.steps.len() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+
+        let (theme_id, screen) = plan.steps[plan.index];
+        self.theme_mode = ThemeMode::Fixed(theme_id);
+        self.active_screen = screen;
+        self.detail = None;
+
+        if plan.wait_frames > 0 {
+            plan.wait_frames -= 1;
+            ctx.request_repaint();
+            return;
+        }
+
+        if !plan.requested {
+            plan.requested = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
+            ctx.request_repaint();
+            return;
+        }
+
+        let captured = ctx.input(|i| {
+            i.events.iter().find_map(|ev| {
+                if let egui::Event::Screenshot { image, .. } = ev {
+                    Some(image.clone())
+                } else {
+                    None
+                }
+            })
+        });
+
+        if let Some(img) = captured {
+            let _ = std::fs::create_dir_all(&plan.dir);
+            let filename = format!("{}_{}.png", theme_id.slug(), screen.slug());
+            let out_path = plan.dir.join(filename);
+            let rgba: Vec<u8> = img
+                .pixels
+                .iter()
+                .flat_map(|c| [c.r(), c.g(), c.b(), c.a()])
+                .collect();
+            let _ = image::save_buffer(
+                &out_path,
+                &rgba,
+                img.width() as u32,
+                img.height() as u32,
+                image::ColorType::Rgba8,
+            );
+            plan.index += 1;
+            plan.wait_frames = 2;
+            plan.requested = false;
+            ctx.request_repaint();
+        }
+    }
+}
+
+impl eframe::App for FolioApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.step_screenshots(ctx);
+
+        let tokens = self.theme_mode.resolve(ctx);
+        if self.last_applied_theme != Some(tokens.id) {
+            theme::apply_to_egui(ctx, &tokens);
+            self.last_applied_theme = Some(tokens.id);
+        }
+
+        self.handle_shortcuts(ctx);
+        let mut actions = Vec::new();
+
+        let is_video_player = self.active_screen == Screen::VideoPlayer;
+        let show_music_bar = !is_video_player && self.active_screen != Screen::MusicPlayer;
+
+        // Left sidebar (hidden during full-bleed video playback)
+        if !is_video_player {
+            egui::SidePanel::left("folio_sidebar")
+                .exact_width(214.0)
+                .resizable(false)
+                .frame(
+                    egui::Frame::NONE
+                        .fill(tokens.surface)
+                        .stroke(Stroke::new(1.0_f32, tokens.rule))
+                        .inner_margin(Margin::symmetric(12, 8)),
+                )
+                .show(ctx, |ui| {
+                    crate::ui::sidebar::render_sidebar(
+                        ui,
+                        &tokens,
+                        self.active_screen,
+                        &mut self.theme_mode,
+                        &mut actions,
+                    );
+                });
+        }
+
+        // Persistent bottom music bar
+        if show_music_bar && self.screen_state == ScreenState::Ready {
+            egui::TopBottomPanel::bottom("folio_music_bar")
+                .exact_height(66.0)
+                .frame(
+                    egui::Frame::NONE
+                        .fill(tokens.surface)
+                        .stroke(Stroke::new(1.0_f32, tokens.rule))
+                        .inner_margin(Margin::symmetric(16, 10)),
+                )
+                .show(ctx, |ui| {
+                    crate::ui::music_player::render_bottom_music_bar(
+                        ui,
+                        &tokens,
+                        &self.library,
+                        &mut self.music_player,
+                        &mut actions,
+                    );
+                });
+        }
+
+        // Main content area
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::NONE
+                    .fill(tokens.bg)
+                    .inner_margin(if is_video_player {
+                        Margin::same(10)
+                    } else {
+                        Margin::symmetric(28, 22)
+                    }),
+            )
+            .show(ctx, |ui| {
+                let panel_rect = ui.max_rect();
+                if !is_video_player {
+                    self.grain.paint(ui, panel_rect, &tokens);
+                }
+
+                if is_video_player {
+                    crate::ui::video_player::render_video_player(
+                        ui,
+                        &tokens,
+                        &mut self.video_player,
+                        &mut actions,
+                    );
+                    return;
+                }
+
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        if let Some(target) = self.detail {
+                            match target {
+                                DetailTarget::Film(id) => {
+                                    if let Some(film) =
+                                        self.library.films.iter().find(|f| f.id == id)
+                                    {
+                                        crate::ui::films::render_film_detail(
+                                            ui,
+                                            &tokens,
+                                            film,
+                                            &mut actions,
+                                        );
+                                    }
+                                }
+                                DetailTarget::Show(id) => {
+                                    if let Some(show) =
+                                        self.library.shows.iter().find(|s| s.id == id)
+                                    {
+                                        crate::ui::shows::render_show_detail(
+                                            ui,
+                                            &tokens,
+                                            show,
+                                            &mut self.selected_season,
+                                            &mut actions,
+                                        );
+                                    }
+                                }
+                                DetailTarget::Album(id) => {
+                                    if let Some(album) =
+                                        self.library.albums.iter().find(|a| a.id == id)
+                                    {
+                                        crate::ui::music::render_album_detail(
+                                            ui,
+                                            &tokens,
+                                            &self.library,
+                                            album,
+                                            &mut actions,
+                                        );
+                                    }
+                                }
+                                DetailTarget::Playlist(id) => {
+                                    if let Some(pl) =
+                                        self.library.playlists.iter_mut().find(|p| p.id == id)
+                                    {
+                                        crate::ui::playlists::render_playlist_detail(
+                                            ui,
+                                            &tokens,
+                                            pl,
+                                            &mut self.playlist_note,
+                                            &mut actions,
+                                        );
+                                    }
+                                }
+                            }
+                            return;
+                        }
+
+                        match self.active_screen {
+                            Screen::Home => crate::ui::home::render_home(
+                                ui,
+                                &tokens,
+                                &self.library,
+                                self.screen_state,
+                                &mut actions,
+                            ),
+                            Screen::Films => crate::ui::films::render_films(
+                                ui,
+                                &tokens,
+                                &self.library,
+                                self.screen_state,
+                                &mut self.film_genre,
+                                &mut self.film_sort,
+                                &mut actions,
+                            ),
+                            Screen::Shows => crate::ui::shows::render_shows(
+                                ui,
+                                &tokens,
+                                &self.library,
+                                self.screen_state,
+                                &mut actions,
+                            ),
+                            Screen::Music => crate::ui::music::render_music(
+                                ui,
+                                &tokens,
+                                &self.library,
+                                self.screen_state,
+                                &mut self.music_tab,
+                                &mut actions,
+                            ),
+                            Screen::Playlists => crate::ui::playlists::render_playlists(
+                                ui,
+                                &tokens,
+                                &mut self.library,
+                                self.screen_state,
+                                &mut self.new_playlist_name,
+                                &mut self.playlist_note,
+                                &mut actions,
+                            ),
+                            Screen::Liked => crate::ui::liked::render_liked(
+                                ui,
+                                &tokens,
+                                &self.library,
+                                self.screen_state,
+                                &mut actions,
+                            ),
+                            Screen::Search => crate::ui::search::render_search(
+                                ui,
+                                &tokens,
+                                &self.library,
+                                self.screen_state,
+                                &mut self.search_query,
+                                &mut actions,
+                            ),
+                            Screen::Settings => crate::ui::settings::render_settings(
+                                ui,
+                                &tokens,
+                                &mut self.library,
+                                &mut self.theme_mode,
+                                &mut self.screen_state,
+                                &mut self.settings,
+                                &mut actions,
+                            ),
+                            Screen::VideoPlayer => {}
+                            Screen::MusicPlayer => crate::ui::music_player::render_music_player(
+                                ui,
+                                &tokens,
+                                &self.library,
+                                &mut self.music_player,
+                                &mut actions,
+                            ),
+                        }
+                    });
+            });
+
+        self.process_actions(actions);
+        let _ = CornerRadius::ZERO;
+    }
+}
+
+#[cfg(not(feature = "mock"))]
+fn default_video_state() -> VideoPlayerState {
+    VideoPlayerState {
+        title: "No video loaded".to_owned(),
+        subtitle: String::new(),
+        playing: false,
+        position_secs: 0,
+        duration_secs: 0,
+        speed: 1.0,
+        volume: 0.85,
+        muted: false,
+        audio_track: 0,
+        audio_tracks: vec!["Default".to_owned()],
+        subtitle_track: 0,
+        subtitle_tracks: vec!["Off".to_owned()],
+        subtitle_delay_ms: 0,
+        aspect_ratio: "Auto".to_owned(),
+        ab_loop: AbLoopState::Off,
+        hw_decode: true,
+        pip: false,
+        show_controls: true,
+        chapters: vec![],
+        frame_step_count: 0,
+        last_action_note: None,
+    }
+}
+
+#[cfg(not(feature = "mock"))]
+fn default_music_state() -> MusicPlayerState {
+    MusicPlayerState {
+        queue_track_ids: vec![],
+        current_index: 0,
+        playing: false,
+        position_secs: 0,
+        shuffle: false,
+        repeat: RepeatMode::Off,
+        gapless: true,
+        replay_gain: true,
+        eq_bands: [0.0; 10],
+        show_lyrics: false,
+        show_eq: false,
+        mini_player: false,
+        volume: 0.8,
+    }
+}
