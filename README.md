@@ -2,11 +2,11 @@
 
 # Folio
 
-**A fast, local-only media player & library for macOS and Windows**  
+**A fast, local-only media player & library for macOS, Windows, and Linux**  
 Built with Rust, `egui` / `eframe` (`glow`), `libmpv`, and SQLite (`FTS5`).
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
-[![Platform: macOS & Windows](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows-lightgrey.svg)](#download--install-unsigned-builds)
+[![Platform: macOS, Windows & Linux](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey.svg)](#download--install-unsigned-builds)
 [![Built with Rust](https://img.shields.io/badge/Built%20with-Rust-orange.svg)](Cargo.toml)
 
 <br/>
@@ -74,6 +74,7 @@ Download from [GitHub Releases](https://github.com/revi97/folio/releases):
 - **Rust** (stable toolchain)
 - **macOS:** `brew install mpv pkg-config`
 - **Windows:** `libmpv-2.dll` dev archive (`MPV_LIB_DIR` pointing to the directory containing `libmpv.dll.a` / `mpv.lib`)
+- **Linux (Ubuntu/Debian):** `sudo apt-get install -y libmpv-dev pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev libdbus-1-dev`
 
 ### Commands
 ```zsh
