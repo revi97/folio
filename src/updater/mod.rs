@@ -275,7 +275,18 @@ pub fn download_update(info: &ReleaseInfo) -> Result<(PathBuf, bool), String> {
 pub fn launch_installer(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        std::process::Command::new(path)
+        // NSIS setup requires admin rights; CreateProcess fails with os error 740.
+        // Start-Process -Verb RunAs triggers the standard Windows UAC prompt via ShellExecute.
+        let escaped = path.to_string_lossy().replace('\'', "''");
+        std::process::Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                &format!("Start-Process -FilePath '{escaped}' -Verb RunAs"),
+            ])
             .spawn()
             .map_err(|e| format!("Failed to start installer: {e}"))?;
         Ok(())

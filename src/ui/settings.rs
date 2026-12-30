@@ -534,7 +534,7 @@ pub fn render_settings(
                 UpdateStatus::Error(err) => {
                     ui.add_space(8.0);
                     ui.label(
-                        RichText::new(format!("Update check failed: {err}"))
+                        RichText::new(format!("Update error: {err}"))
                             .font(typography::body(12.5))
                             .color(t.error),
                     );
