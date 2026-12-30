@@ -58,7 +58,7 @@ fn main() -> eframe::Result<()> {
         .with_inner_size([1280.0, 820.0])
         .with_min_inner_size([960.0, 600.0]);
     if let Ok(icon) =
-        eframe::icon_data::from_png_bytes(include_bytes!("../packaging/icons/folio-1024.png"))
+        eframe::icon_data::from_png_bytes(include_bytes!("../packaging/icons/folio-256.png"))
     {
         viewport = viewport.with_icon(std::sync::Arc::new(icon));
     }

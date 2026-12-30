@@ -13,7 +13,7 @@
   !define OUT_FILE "../../target/dist/Folio-Setup-x86_64.exe"
 !endif
 
-Name "Folio 0.1.7"
+Name "Folio 0.1.8"
 OutFile "${OUT_FILE}"
 InstallDir "$PROGRAMFILES64\Folio"
 InstallDirRegKey HKLM "Software\Folio" "Install_Dir"
@@ -42,38 +42,48 @@ SetCompressor /SOLID lzma
 
 Section "Folio Media Player (Required)" SecCore
   SectionIn RO
+  SetShellVarContext all
   SetOutPath "$INSTDIR"
   File "${FOLIO_EXE}"
   File "${LIBMPV_DLL}"
+  File "${ICON_FILE}"
 
   WriteRegStr HKLM "Software\Folio" "Install_Dir" "$INSTDIR"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "DisplayName" "Folio"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "DisplayVersion" "0.1.7"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "DisplayVersion" "0.1.8"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "Publisher" "Folio"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "DisplayIcon" "$INSTDIR\folio.ico"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "NoModify" 1
   WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "NoRepair" 1
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
+SectionEnd
 
+Section "Start Menu Shortcut" SecStartMenu
+  SetShellVarContext all
   CreateDirectory "$SMPROGRAMS\Folio"
-  CreateShortcut "$SMPROGRAMS\Folio\Folio.lnk" "$INSTDIR\folio.exe"
-  CreateShortcut "$SMPROGRAMS\Folio\Uninstall Folio.lnk" "$INSTDIR\Uninstall.exe"
+  CreateShortcut "$SMPROGRAMS\Folio\Folio.lnk" "$INSTDIR\folio.exe" "" "$INSTDIR\folio.ico" 0
+  CreateShortcut "$SMPROGRAMS\Folio\Uninstall Folio.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\folio.ico" 0
 SectionEnd
 
 Section "Desktop Shortcut" SecDesktop
-  CreateShortcut "$DESKTOP\Folio.lnk" "$INSTDIR\folio.exe"
+  SetShellVarContext all
+  CreateShortcut "$DESKTOP\Folio.lnk" "$INSTDIR\folio.exe" "" "$INSTDIR\folio.ico" 0
 SectionEnd
 
 LangString DESC_SecCore ${LANG_ENGLISH} "Installs Folio (folio.exe) and libmpv-2.dll."
+LangString DESC_SecStartMenu ${LANG_ENGLISH} "Adds Folio and Uninstall shortcuts to the Start Menu."
 LangString DESC_SecDesktop ${LANG_ENGLISH} "Creates a Folio shortcut on the Desktop."
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} $(DESC_SecCore)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecStartMenu} $(DESC_SecStartMenu)
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} $(DESC_SecDesktop)
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"
+  SetShellVarContext all
   Delete "$DESKTOP\Folio.lnk"
   Delete "$SMPROGRAMS\Folio\Folio.lnk"
   Delete "$SMPROGRAMS\Folio\Uninstall Folio.lnk"
@@ -81,6 +91,7 @@ Section "Uninstall"
 
   Delete "$INSTDIR\folio.exe"
   Delete "$INSTDIR\libmpv-2.dll"
+  Delete "$INSTDIR\folio.ico"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
 

@@ -38,13 +38,30 @@ fn main() {
         println!("cargo:rerun-if-changed=packaging/icons/folio.ico");
         if let Ok(out_dir) = std::env::var("OUT_DIR") {
             let res_obj = std::path::Path::new(&out_dir).join("folio_res.o");
-            if let Ok(status) = std::process::Command::new("x86_64-w64-mingw32-windres")
-                .args(["packaging/windows/folio.rc", "-O", "coff", "-o"])
-                .arg(&res_obj)
-                .status()
-                && status.success()
-            {
-                println!("cargo:rustc-link-arg={}", res_obj.display());
+            let mut embedded = false;
+            for tool in ["x86_64-w64-mingw32-windres", "windres"] {
+                if let Ok(status) = std::process::Command::new(tool)
+                    .args([
+                        "packaging/windows/folio.rc",
+                        "-I",
+                        "packaging/windows",
+                        "-O",
+                        "coff",
+                        "-o",
+                    ])
+                    .arg(&res_obj)
+                    .status()
+                    && status.success()
+                {
+                    println!("cargo:rustc-link-arg={}", res_obj.display());
+                    embedded = true;
+                    break;
+                }
+            }
+            if !embedded {
+                println!(
+                    "cargo:warning=Could not embed Windows icon (neither x86_64-w64-mingw32-windres nor windres succeeded)"
+                );
             }
         }
     }
