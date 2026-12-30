@@ -6,6 +6,35 @@ use crate::model::{FolderEntry, FolderKind, LibraryData};
 use crate::theme::{ThemeId, ThemeMode, ThemeTokens};
 use crate::ui::UiAction;
 
+#[cfg_attr(feature = "mock", allow(dead_code))]
+#[derive(Debug, Clone, Default)]
+pub enum UpdateStatus {
+    #[default]
+    Idle,
+    Checking,
+    UpToDate {
+        checked_version: String,
+    },
+    Available {
+        version: String,
+        tag: String,
+        html_url: String,
+        notes: String,
+        asset_name: Option<String>,
+        asset_size_mb: f32,
+    },
+    Downloading {
+        version: String,
+        asset_name: String,
+    },
+    ReadyToInstall {
+        version: String,
+        path: String,
+        checksum_ok: bool,
+    },
+    Error(String),
+}
+
 pub struct SettingsState {
     pub daily_scan: bool,
     pub download_artwork: bool,
@@ -13,6 +42,7 @@ pub struct SettingsState {
     pub hw_decode_default: bool,
     pub last_scan_note: String,
     pub new_folder_kind: FolderKind,
+    pub update_status: UpdateStatus,
 }
 
 impl Default for SettingsState {
@@ -24,6 +54,7 @@ impl Default for SettingsState {
             hw_decode_default: true,
             last_scan_note: "Last scan: Today, 09:16 (no changes pending)".to_owned(),
             new_folder_kind: FolderKind::Mixed,
+            update_status: UpdateStatus::Idle,
         }
     }
 }
@@ -308,6 +339,207 @@ pub fn render_settings(
                     }
                 }
             });
+        });
+
+    ui.add_space(16.0);
+
+    // 3b. Updates (opt-in GitHub Releases check & download)
+    egui::Frame::NONE
+        .fill(t.card)
+        .stroke(Stroke::new(1.0_f32, t.rule))
+        .corner_radius(CornerRadius::same(12))
+        .inner_margin(egui::Margin::symmetric(20, 16))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(
+                        RichText::new("Updates")
+                            .font(typography::display(18.0))
+                            .color(t.text),
+                    );
+                    ui.label(
+                        RichText::new(format!(
+                            "Current version: v{}  •  Checks GitHub only when you click the button.",
+                            env!("CARGO_PKG_VERSION")
+                        ))
+                        .font(typography::body(12.5))
+                        .color(t.text_muted),
+                    );
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let busy = matches!(
+                        settings.update_status,
+                        UpdateStatus::Checking | UpdateStatus::Downloading { .. }
+                    );
+                    if ui
+                        .add_enabled(
+                            !busy,
+                            egui::Button::new(
+                                RichText::new("Check for Updates")
+                                    .font(typography::body(13.0))
+                                    .color(t.on_accent),
+                            )
+                            .fill(t.accent)
+                            .corner_radius(CornerRadius::same(8)),
+                        )
+                        .clicked()
+                    {
+                        actions.push(UiAction::CheckForUpdates);
+                    }
+                });
+            });
+
+            match &settings.update_status {
+                UpdateStatus::Idle => {}
+                UpdateStatus::Checking => {
+                    ui.add_space(8.0);
+                    ui.label(
+                        RichText::new("Checking GitHub Releases for updates...")
+                            .font(typography::body(13.0))
+                            .color(t.text_muted),
+                    );
+                }
+                UpdateStatus::UpToDate { checked_version } => {
+                    ui.add_space(8.0);
+                    ui.label(
+                        RichText::new(format!("You are up to date (v{checked_version})."))
+                            .font(typography::body(13.0))
+                            .color(t.success),
+                    );
+                }
+                UpdateStatus::Available {
+                    version,
+                    tag,
+                    html_url,
+                    notes,
+                    asset_name,
+                    asset_size_mb,
+                } => {
+                    ui.add_space(10.0);
+                    ui.label(
+                        RichText::new(format!("Update available: {tag} (v{version})"))
+                            .font(typography::body(14.0))
+                            .color(t.accent)
+                            .strong(),
+                    );
+                    if let Some(name) = asset_name {
+                        ui.label(
+                            RichText::new(format!("Installer: {name} ({asset_size_mb:.1} MB)"))
+                                .font(typography::mono(12.0))
+                                .color(t.text_muted),
+                        );
+                    }
+                    if !notes.is_empty() {
+                        ui.add_space(6.0);
+                        ui.label(
+                            RichText::new(notes)
+                                .font(typography::body(12.5))
+                                .color(t.text),
+                        );
+                    }
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if asset_name.is_some()
+                            && ui
+                                .add(
+                                    egui::Button::new(
+                                        RichText::new("Approve & Download Update")
+                                            .font(typography::body(13.0))
+                                            .color(t.on_accent),
+                                    )
+                                    .fill(t.accent)
+                                    .corner_radius(CornerRadius::same(8)),
+                                )
+                                .clicked()
+                        {
+                            actions.push(UiAction::DownloadUpdate);
+                        }
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new("Open Release Page")
+                                        .font(typography::body(13.0))
+                                        .color(t.text),
+                                )
+                                .fill(t.surface)
+                                .stroke(Stroke::new(1.0_f32, t.rule))
+                                .corner_radius(CornerRadius::same(8)),
+                            )
+                            .clicked()
+                        {
+                            actions.push(UiAction::OpenUrl(html_url.clone()));
+                        }
+                    });
+                }
+                UpdateStatus::Downloading {
+                    version,
+                    asset_name,
+                } => {
+                    ui.add_space(8.0);
+                    ui.label(
+                        RichText::new(format!(
+                            "Downloading {asset_name} (v{version}) and verifying SHA-256..."
+                        ))
+                        .font(typography::body(13.0))
+                        .color(t.text_muted),
+                    );
+                }
+                UpdateStatus::ReadyToInstall {
+                    version,
+                    path,
+                    checksum_ok,
+                } => {
+                    ui.add_space(10.0);
+                    let verify_msg = if *checksum_ok {
+                        "SHA-256 verified"
+                    } else {
+                        "no SHA256SUMS.txt found in release"
+                    };
+                    ui.label(
+                        RichText::new(format!(
+                            "Update v{version} downloaded ({verify_msg})."
+                        ))
+                        .font(typography::body(13.5))
+                        .color(t.accent)
+                        .strong(),
+                    );
+                    ui.label(
+                        RichText::new(path)
+                            .font(typography::mono(11.5))
+                            .color(t.text_muted),
+                    );
+                    ui.add_space(6.0);
+                    let install_label = if cfg!(target_os = "windows") {
+                        "Install Update & Restart"
+                    } else if cfg!(target_os = "macos") {
+                        "Open Downloaded DMG"
+                    } else {
+                        "Open Download Folder"
+                    };
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new(install_label)
+                                    .font(typography::body(13.0))
+                                    .color(t.on_accent),
+                            )
+                            .fill(t.accent)
+                            .corner_radius(CornerRadius::same(8)),
+                        )
+                        .clicked()
+                    {
+                        actions.push(UiAction::InstallUpdate);
+                    }
+                }
+                UpdateStatus::Error(err) => {
+                    ui.add_space(8.0);
+                    ui.label(
+                        RichText::new(format!("Update check failed: {err}"))
+                            .font(typography::body(12.5))
+                            .color(t.error),
+                    );
+                }
+            }
         });
 
     ui.add_space(16.0);

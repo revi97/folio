@@ -201,6 +201,12 @@ pub fn render_menu_bar(
                 .font(typography::body(12.5))
                 .color(t.text),
             |ui| {
+                if ui.button("Check for Updates...").clicked() {
+                    actions.push(UiAction::Navigate(Screen::Settings));
+                    actions.push(UiAction::CheckForUpdates);
+                    ui.close_menu();
+                }
+                ui.separator();
                 if ui.button("Settings & Commands").clicked() {
                     actions.push(UiAction::Navigate(Screen::Settings));
                     ui.close_menu();

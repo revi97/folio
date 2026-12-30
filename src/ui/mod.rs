@@ -107,4 +107,8 @@ pub enum UiAction {
     SetMuted(bool),
     AdjustSubtitlePos(i32),
     ToggleMusicMiniWindow,
+    CheckForUpdates,
+    DownloadUpdate,
+    InstallUpdate,
+    OpenUrl(String),
 }

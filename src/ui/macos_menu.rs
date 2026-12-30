@@ -104,6 +104,8 @@ pub fn init_macos_menu() -> MacMenuBar {
     // Tools
     let tools_menu = Submenu::new("Tools", true);
     let _ = tools_menu.append_items(&[
+        &item("tools.check_updates", "Check for Updates..."),
+        &PredefinedMenuItem::separator(),
         &item("tools.settings", "Settings & Commands"),
         &item("tools.about", "Licenses & About"),
     ]);
@@ -188,6 +190,10 @@ pub fn poll_macos_menu_events(
             "subtitle.pos_reset" => actions.push(UiAction::AdjustSubtitlePos(0)),
             "view.toggle_sidebar" => actions.push(UiAction::ToggleSidebar),
             "view.theme.system" => *theme_mode = ThemeMode::FollowSystem,
+            "tools.check_updates" => {
+                actions.push(UiAction::Navigate(Screen::Settings));
+                actions.push(UiAction::CheckForUpdates);
+            }
             "tools.settings" | "tools.about" => actions.push(UiAction::Navigate(Screen::Settings)),
             other => {
                 if let Some(speed_str) = other.strip_prefix("playback.speed.")

@@ -139,6 +139,15 @@ pub struct FolioApp {
     artwork_rx: Option<std::sync::mpsc::Receiver<(String, egui::ColorImage)>>,
     #[cfg(not(feature = "mock"))]
     db: Option<crate::db::Database>,
+    #[cfg(not(feature = "mock"))]
+    update_check_rx:
+        Option<std::sync::mpsc::Receiver<Result<Option<crate::updater::ReleaseInfo>, String>>>,
+    #[cfg(not(feature = "mock"))]
+    update_download_rx: Option<std::sync::mpsc::Receiver<Result<(PathBuf, bool), String>>>,
+    #[cfg(not(feature = "mock"))]
+    pending_update: Option<crate::updater::ReleaseInfo>,
+    #[cfg(not(feature = "mock"))]
+    downloaded_update_path: Option<PathBuf>,
 }
 
 impl FolioApp {
@@ -348,6 +357,14 @@ impl FolioApp {
             artwork_rx,
             #[cfg(not(feature = "mock"))]
             db,
+            #[cfg(not(feature = "mock"))]
+            update_check_rx: None,
+            #[cfg(not(feature = "mock"))]
+            update_download_rx: None,
+            #[cfg(not(feature = "mock"))]
+            pending_update: None,
+            #[cfg(not(feature = "mock"))]
+            downloaded_update_path: None,
         }
     }
 
@@ -913,6 +930,69 @@ impl FolioApp {
                         self.active_screen = Screen::Playlists;
                     }
                 }
+                UiAction::CheckForUpdates => {
+                    #[cfg(not(feature = "mock"))]
+                    {
+                        self.settings.update_status = crate::ui::settings::UpdateStatus::Checking;
+                        self.pending_update = None;
+                        self.downloaded_update_path = None;
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        let ctx_clone = ctx.clone();
+                        std::thread::spawn(move || {
+                            let res = crate::updater::check_for_updates();
+                            let _ = tx.send(res);
+                            ctx_clone.request_repaint();
+                        });
+                        self.update_check_rx = Some(rx);
+                    }
+                    #[cfg(feature = "mock")]
+                    {
+                        self.settings.update_status = crate::ui::settings::UpdateStatus::UpToDate {
+                            checked_version: env!("CARGO_PKG_VERSION").to_owned(),
+                        };
+                    }
+                }
+                UiAction::DownloadUpdate =>
+                {
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(info) = self.pending_update.clone() {
+                        self.settings.update_status =
+                            crate::ui::settings::UpdateStatus::Downloading {
+                                version: info.version.clone(),
+                                asset_name: info.asset_name.clone().unwrap_or_default(),
+                            };
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        let ctx_clone = ctx.clone();
+                        std::thread::spawn(move || {
+                            let res = crate::updater::download_update(&info);
+                            let _ = tx.send(res);
+                            ctx_clone.request_repaint();
+                        });
+                        self.update_download_rx = Some(rx);
+                    }
+                }
+                UiAction::InstallUpdate =>
+                {
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(path) = self.downloaded_update_path.clone() {
+                        match crate::updater::launch_installer(&path) {
+                            Ok(()) => {
+                                #[cfg(target_os = "windows")]
+                                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                            }
+                            Err(e) => {
+                                self.settings.update_status =
+                                    crate::ui::settings::UpdateStatus::Error(e);
+                            }
+                        }
+                    }
+                }
+                UiAction::OpenUrl(url) => {
+                    #[cfg(not(feature = "mock"))]
+                    crate::updater::open_url(&url);
+                    #[cfg(feature = "mock")]
+                    let _ = url;
+                }
             }
         }
     }
@@ -1173,6 +1253,60 @@ impl eframe::App for FolioApp {
             }
             if disconnected {
                 self.artwork_rx = None;
+            }
+        }
+
+        #[cfg(not(feature = "mock"))]
+        if let Some(rx) = &self.update_check_rx
+            && let Ok(res) = rx.try_recv()
+        {
+            self.update_check_rx = None;
+            match res {
+                Ok(None) => {
+                    self.settings.update_status = crate::ui::settings::UpdateStatus::UpToDate {
+                        checked_version: crate::updater::CURRENT_VERSION.to_owned(),
+                    };
+                }
+                Ok(Some(info)) => {
+                    self.settings.update_status = crate::ui::settings::UpdateStatus::Available {
+                        version: info.version.clone(),
+                        tag: info.tag.clone(),
+                        html_url: info.html_url.clone(),
+                        notes: info.notes.clone(),
+                        asset_name: info.asset_name.clone(),
+                        asset_size_mb: (info.asset_size_bytes as f32) / (1024.0 * 1024.0),
+                    };
+                    self.pending_update = Some(info);
+                }
+                Err(e) => {
+                    self.settings.update_status = crate::ui::settings::UpdateStatus::Error(e);
+                }
+            }
+        }
+
+        #[cfg(not(feature = "mock"))]
+        if let Some(rx) = &self.update_download_rx
+            && let Ok(res) = rx.try_recv()
+        {
+            self.update_download_rx = None;
+            match res {
+                Ok((path, checksum_ok)) => {
+                    let version = self
+                        .pending_update
+                        .as_ref()
+                        .map(|i| i.version.clone())
+                        .unwrap_or_default();
+                    self.settings.update_status =
+                        crate::ui::settings::UpdateStatus::ReadyToInstall {
+                            version,
+                            path: path.to_string_lossy().into_owned(),
+                            checksum_ok,
+                        };
+                    self.downloaded_update_path = Some(path);
+                }
+                Err(e) => {
+                    self.settings.update_status = crate::ui::settings::UpdateStatus::Error(e);
+                }
             }
         }
 

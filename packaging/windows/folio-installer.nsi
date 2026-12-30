@@ -13,7 +13,7 @@
   !define OUT_FILE "../../target/dist/Folio-Setup-x86_64.exe"
 !endif
 
-Name "Folio 0.1.9"
+Name "Folio 0.1.10"
 OutFile "${OUT_FILE}"
 InstallDir "$PROGRAMFILES64\Folio"
 InstallDirRegKey HKLM "Software\Folio" "Install_Dir"
@@ -50,7 +50,7 @@ Section "Folio Media Player (Required)" SecCore
 
   WriteRegStr HKLM "Software\Folio" "Install_Dir" "$INSTDIR"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "DisplayName" "Folio"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "DisplayVersion" "0.1.9"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "DisplayVersion" "0.1.10"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "Publisher" "Folio"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "DisplayIcon" "$INSTDIR\folio.ico"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Folio" "UninstallString" '"$INSTDIR\Uninstall.exe"'

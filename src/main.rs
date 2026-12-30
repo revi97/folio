@@ -12,6 +12,8 @@ mod scanner;
 mod stress;
 mod theme;
 mod ui;
+#[cfg(not(feature = "mock"))]
+mod updater;
 mod win_log;
 
 use std::path::PathBuf;
