@@ -162,6 +162,16 @@ pub fn render_menu_bar(
                     ui.close_menu();
                 }
                 ui.separator();
+                if ui.button("Move Subtitles Up (R)").clicked() {
+                    actions.push(UiAction::AdjustSubtitlePos(-5));
+                }
+                if ui.button("Move Subtitles Down (T)").clicked() {
+                    actions.push(UiAction::AdjustSubtitlePos(5));
+                }
+                if ui.button("Reset Subtitle Position (95%)").clicked() {
+                    actions.push(UiAction::AdjustSubtitlePos(0));
+                }
+                ui.separator();
                 for (i, label) in vp.subtitle_tracks.iter().enumerate() {
                     ui.selectable_value(&mut vp.subtitle_track, i, label);
                 }

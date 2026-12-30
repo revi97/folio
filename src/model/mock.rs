@@ -529,6 +529,7 @@ pub fn mock_video_player() -> VideoPlayerState {
             "Off".to_owned(),
         ],
         subtitle_delay_ms: 0,
+        subtitle_pos: 95,
         aspect_ratio: "Auto (1.66:1)".to_owned(),
         ab_loop: AbLoopState::Off,
         hw_decode: true,

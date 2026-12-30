@@ -78,7 +78,13 @@ pub fn init_macos_menu() -> MacMenuBar {
 
     // Subtitle
     let subtitle_menu = Submenu::new("Subtitle", true);
-    let _ = subtitle_menu.append(&item("subtitle.add", "Add Subtitle File..."));
+    let _ = subtitle_menu.append_items(&[
+        &item("subtitle.add", "Add Subtitle File..."),
+        &PredefinedMenuItem::separator(),
+        &item("subtitle.pos_up", "Move Subtitles Up (R)"),
+        &item("subtitle.pos_down", "Move Subtitles Down (T)"),
+        &item("subtitle.pos_reset", "Reset Subtitle Position (95%)"),
+    ]);
 
     // View
     let view_menu = Submenu::new("View", true);
@@ -177,6 +183,9 @@ pub fn poll_macos_menu_events(
                     actions.push(UiAction::AddExternalSubtitle(path));
                 }
             }
+            "subtitle.pos_up" => actions.push(UiAction::AdjustSubtitlePos(-5)),
+            "subtitle.pos_down" => actions.push(UiAction::AdjustSubtitlePos(5)),
+            "subtitle.pos_reset" => actions.push(UiAction::AdjustSubtitlePos(0)),
             "view.toggle_sidebar" => actions.push(UiAction::ToggleSidebar),
             "view.theme.system" => *theme_mode = ThemeMode::FollowSystem,
             "tools.settings" | "tools.about" => actions.push(UiAction::Navigate(Screen::Settings)),

@@ -339,6 +339,7 @@ pub fn render_settings(
                 ("Home / End", "Jump to start / end"),
                 ("[ / ]", "Playback speed -0.25x / +0.25x"),
                 (". (Period)", "Frame step +1 (Video)"),
+                ("R / T", "Move subtitles up / down (Video)"),
                 ("F", "Toggle Fullscreen"),
                 ("M", "Mute / Unmute"),
                 ("Esc", "Exit player / Close detail"),

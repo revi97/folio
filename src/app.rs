@@ -455,6 +455,21 @@ impl FolioApp {
                         player.frame_step();
                     }
                 }
+                if i.key_pressed(Key::R) {
+                    self.video_player.subtitle_pos =
+                        (self.video_player.subtitle_pos - 5).clamp(0, 100);
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(player) = &self.mpv {
+                        player.set_sub_pos(self.video_player.subtitle_pos);
+                    }
+                } else if i.key_pressed(Key::T) {
+                    self.video_player.subtitle_pos =
+                        (self.video_player.subtitle_pos + 5).clamp(0, 100);
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(player) = &self.mpv {
+                        player.set_sub_pos(self.video_player.subtitle_pos);
+                    }
+                }
             } else {
                 let current_id = self
                     .music_player
@@ -801,6 +816,18 @@ impl FolioApp {
                     #[cfg(not(feature = "mock"))]
                     if let Some(player) = &self.mpv {
                         player.set_muted(muted);
+                    }
+                }
+                UiAction::AdjustSubtitlePos(delta) => {
+                    if delta == 0 {
+                        self.video_player.subtitle_pos = 95;
+                    } else {
+                        self.video_player.subtitle_pos =
+                            (self.video_player.subtitle_pos + delta).clamp(0, 100);
+                    }
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(player) = &self.mpv {
+                        player.set_sub_pos(self.video_player.subtitle_pos);
                     }
                 }
                 UiAction::ScanNow => {
@@ -1594,6 +1621,7 @@ fn default_video_state() -> VideoPlayerState {
         subtitle_track: 0,
         subtitle_tracks: vec!["Off".to_owned()],
         subtitle_delay_ms: 0,
+        subtitle_pos: 95,
         aspect_ratio: "Auto".to_owned(),
         ab_loop: AbLoopState::Off,
         hw_decode: true,

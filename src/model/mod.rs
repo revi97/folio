@@ -168,6 +168,7 @@ pub struct VideoPlayerState {
     pub subtitle_track: usize,
     pub subtitle_tracks: Vec<String>,
     pub subtitle_delay_ms: i32,
+    pub subtitle_pos: i32,
     pub aspect_ratio: String,
     pub ab_loop: AbLoopState,
     pub hw_decode: bool,

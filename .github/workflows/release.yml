@@ -54,8 +54,8 @@ jobs:
             <key>CFBundleIconFile</key><string>folio</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-            <key>CFBundleVersion</key><string>0.1.8</string>
-            <key>CFBundleShortVersionString</key><string>0.1.8</string>
+            <key>CFBundleVersion</key><string>0.1.9</string>
+            <key>CFBundleShortVersionString</key><string>0.1.9</string>
             <key>LSApplicationCategoryType</key><string>public.app-category.entertainment</string>
             <key>NSHighResolutionCapable</key><true/>
           </dict>
@@ -212,7 +212,7 @@ jobs:
           EOF
           cat > dist-linux/folio/DEBIAN/control << 'EOF'
           Package: folio
-          Version: 0.1.8
+          Version: 0.1.9
           Section: video
           Priority: optional
           Architecture: amd64
@@ -220,13 +220,13 @@ jobs:
           Maintainer: revi97
           Description: Local-only media player and library with fine-paper editorial design
           EOF
-          dpkg-deb --build dist-linux/folio Folio-linux-0.1.8-amd64.deb
+          dpkg-deb --build dist-linux/folio Folio-linux-0.1.9-amd64.deb
           tar -C dist-linux/folio/usr/bin -czf Folio-linux-x86_64.tar.gz folio
       - uses: actions/upload-artifact@v7
         with:
           name: Folio-linux-x86_64
           path: |
-            Folio-linux-0.1.8-amd64.deb
+            Folio-linux-0.1.9-amd64.deb
             Folio-linux-x86_64.tar.gz
 
   release:

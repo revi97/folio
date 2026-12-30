@@ -89,11 +89,14 @@ pub fn render_video_player(
         );
 
         if vp.subtitle_tracks[vp.subtitle_track] != "Off" {
-            let sub_y = if vp.show_controls {
+            let frac = (vp.subtitle_pos.clamp(0, 100) as f32) / 100.0;
+            let raw_y = video_rect.top() + 36.0 + (video_rect.height() - 72.0).max(0.0) * frac;
+            let max_y = if vp.show_controls {
                 video_rect.bottom() - 136.0
             } else {
                 video_rect.bottom() - 36.0
             };
+            let sub_y = raw_y.min(max_y.max(video_rect.top() + 36.0));
             painter.text(
                 Pos2::new(video_rect.center().x, sub_y),
                 Align2::CENTER_CENTER,
@@ -433,6 +436,59 @@ pub fn render_video_player(
                                             player.set_hwdec(vp.hw_decode);
                                         }
                                     }
+                                    ui.separator();
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "Subtitle position: {}% (0 top / 100 bottom)",
+                                            vp.subtitle_pos
+                                        ))
+                                        .font(typography::body(12.0))
+                                        .color(Color32::WHITE),
+                                    );
+                                    if ui
+                                        .add(
+                                            egui::Slider::new(&mut vp.subtitle_pos, 0..=100)
+                                                .suffix("%"),
+                                        )
+                                        .changed()
+                                    {
+                                        #[cfg(not(feature = "mock"))]
+                                        if let Some(player) = mpv {
+                                            player.set_sub_pos(vp.subtitle_pos);
+                                        }
+                                    }
+                                    ui.horizontal(|ui| {
+                                        if ui
+                                            .button(RichText::new("Up (R)").color(Color32::WHITE))
+                                            .clicked()
+                                        {
+                                            vp.subtitle_pos = (vp.subtitle_pos - 5).clamp(0, 100);
+                                            #[cfg(not(feature = "mock"))]
+                                            if let Some(player) = mpv {
+                                                player.set_sub_pos(vp.subtitle_pos);
+                                            }
+                                        }
+                                        if ui
+                                            .button(RichText::new("Down (T)").color(Color32::WHITE))
+                                            .clicked()
+                                        {
+                                            vp.subtitle_pos = (vp.subtitle_pos + 5).clamp(0, 100);
+                                            #[cfg(not(feature = "mock"))]
+                                            if let Some(player) = mpv {
+                                                player.set_sub_pos(vp.subtitle_pos);
+                                            }
+                                        }
+                                        if ui
+                                            .button(RichText::new("Reset").color(Color32::WHITE))
+                                            .clicked()
+                                        {
+                                            vp.subtitle_pos = 95;
+                                            #[cfg(not(feature = "mock"))]
+                                            if let Some(player) = mpv {
+                                                player.set_sub_pos(vp.subtitle_pos);
+                                            }
+                                        }
+                                    });
                                 },
                             );
 

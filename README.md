@@ -61,7 +61,7 @@ On Windows, runtime and crash logs are written to `%LOCALAPPDATA%\folio\logs\fol
 
 ### Linux
 Download from [GitHub Releases](https://github.com/revi97/folio/releases):
-- `Folio-linux-0.1.8-amd64.deb` — Debian / Ubuntu package (`sudo apt install ./Folio-linux-0.1.8-amd64.deb`)
+- `Folio-linux-0.1.9-amd64.deb` — Debian / Ubuntu package (`sudo apt install ./Folio-linux-0.1.9-amd64.deb`)
 - `Folio-linux-x86_64.tar.gz` — Standalone binary (`libmpv` required)
 
 > **Unsigned App Notice:** Release builds without paid Apple Developer ID or Windows Authenticode certificates will trigger **macOS Gatekeeper** or **Windows SmartScreen** (*More info → Run anyway*) on first launch.
@@ -101,6 +101,7 @@ cargo test
 | `Home` / `End` | Jump to start / end |
 | `[` / `]` | Decrease / increase playback speed |
 | `.` | Frame step (`+1`) |
+| `R` / `T` | Move subtitles up / down |
 | `F` | Toggle fullscreen |
 | `M` | Mute / Unmute |
 | `Esc` | Exit player or close detail view |

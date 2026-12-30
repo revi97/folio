@@ -168,7 +168,7 @@ impl MpvGlPlayer {
             set_opt(c"sub-auto", c"fuzzy");
             set_opt(c"sid", c"1");
             set_opt(c"sub-visibility", c"yes");
-            set_opt(c"sub-pos", c"75");
+            set_opt(c"sub-pos", c"95");
 
             let rc = mpv_initialize(handle);
             if rc < 0 {
@@ -295,6 +295,21 @@ impl MpvGlPlayer {
                     c"mute".as_ptr(),
                     MPV_FORMAT_FLAG,
                     (&raw mut flag).cast(),
+                );
+            }
+        }
+    }
+
+    /// Sets vertical subtitle placement (`0` = top of frame, `100` = bottom of frame).
+    pub fn set_sub_pos(&self, pos: i32) {
+        if let Ok(guard) = self.inner.lock() {
+            let mut val = f64::from(pos.clamp(0, 100));
+            unsafe {
+                mpv_set_property(
+                    guard.handle,
+                    c"sub-pos".as_ptr(),
+                    MPV_FORMAT_DOUBLE,
+                    (&raw mut val).cast(),
                 );
             }
         }
