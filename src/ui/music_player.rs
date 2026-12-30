@@ -196,6 +196,23 @@ pub fn render_music_player(
                     };
                 }
             });
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(format!("Vol {}%", (mp.volume * 100.0).round() as u32))
+                        .font(typography::mono(11.5))
+                        .color(t.text_muted),
+                );
+                if ui
+                    .add(egui::Slider::new(&mut mp.volume, 0.0..=1.0).show_value(false))
+                    .changed()
+                {
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(audio) = audio_mpv {
+                        audio.set_volume(f64::from(mp.volume));
+                    }
+                }
+            });
         });
 
         // Right: Synced Lyrics / 10-Band EQ / Queue
@@ -617,6 +634,19 @@ pub fn render_music_mini_window(
                     RepeatMode::All => RepeatMode::One,
                     RepeatMode::One => RepeatMode::Off,
                 };
+            }
+            ui.add_space(4.0);
+            if ui
+                .add_sized(
+                    egui::vec2(64.0, 18.0),
+                    egui::Slider::new(&mut mp.volume, 0.0..=1.0).show_value(false),
+                )
+                .changed()
+            {
+                #[cfg(not(feature = "mock"))]
+                if let Some(audio) = audio_mpv {
+                    audio.set_volume(f64::from(mp.volume));
+                }
             }
         });
     });

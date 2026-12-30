@@ -300,6 +300,21 @@ impl MpvGlPlayer {
         }
     }
 
+    /// Sets playback volume (`0.0` = silent, `1.0` = 100%).
+    pub fn set_volume(&self, volume_0_to_1: f64) {
+        if let Ok(guard) = self.inner.lock() {
+            let mut val = (volume_0_to_1 * 100.0).clamp(0.0, 100.0);
+            unsafe {
+                mpv_set_property(
+                    guard.handle,
+                    c"volume".as_ptr(),
+                    MPV_FORMAT_DOUBLE,
+                    (&raw mut val).cast(),
+                );
+            }
+        }
+    }
+
     /// Sets vertical subtitle placement (`0` = top of frame, `100` = bottom of frame).
     pub fn set_sub_pos(&self, pos: i32) {
         if let Ok(guard) = self.inner.lock() {
@@ -536,6 +551,36 @@ impl MpvAudioPlayer {
             let val = if enabled { c"yes" } else { c"no" };
             unsafe {
                 mpv_set_option_string(guard.0, c"gapless-audio".as_ptr(), val.as_ptr());
+            }
+        }
+    }
+
+    /// Sets audio playback volume (`0.0` = silent, `1.0` = 100%).
+    pub fn set_volume(&self, volume_0_to_1: f64) {
+        if let Ok(guard) = self.handle.lock() {
+            let mut val = (volume_0_to_1 * 100.0).clamp(0.0, 100.0);
+            unsafe {
+                mpv_set_property(
+                    guard.0,
+                    c"volume".as_ptr(),
+                    MPV_FORMAT_DOUBLE,
+                    (&raw mut val).cast(),
+                );
+            }
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn set_muted(&self, muted: bool) {
+        if let Ok(guard) = self.handle.lock() {
+            let mut flag: c_int = i32::from(muted);
+            unsafe {
+                mpv_set_property(
+                    guard.0,
+                    c"mute".as_ptr(),
+                    MPV_FORMAT_FLAG,
+                    (&raw mut flag).cast(),
+                );
             }
         }
     }

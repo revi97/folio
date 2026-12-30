@@ -106,6 +106,7 @@ pub enum UiAction {
     FrameStep,
     SetMuted(bool),
     AdjustSubtitlePos(i32),
+    RestartVideo,
     ToggleMusicMiniWindow,
     CheckForUpdates,
     DownloadUpdate,

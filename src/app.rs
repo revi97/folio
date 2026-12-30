@@ -15,6 +15,13 @@ use crate::ui::settings::SettingsState;
 use crate::ui::{DetailTarget, Screen, UiAction};
 
 const SIDEBAR_OPEN_KEY: &str = "folio.sidebar_open";
+const THEME_MODE_KEY: &str = "folio.theme_mode";
+const SUBTITLE_POS_KEY: &str = "folio.subtitle_pos";
+const VIDEO_VOLUME_KEY: &str = "folio.video_volume";
+const MUSIC_VOLUME_KEY: &str = "folio.music_volume";
+const MUTED_KEY: &str = "folio.muted";
+const DOWNLOAD_ARTWORK_KEY: &str = "folio.download_artwork";
+const RESUME_POSITIONS_KEY: &str = "folio.resume_positions";
 
 #[derive(Debug, Clone)]
 pub struct CliArgs {
@@ -148,6 +155,13 @@ pub struct FolioApp {
     pending_update: Option<crate::updater::ReleaseInfo>,
     #[cfg(not(feature = "mock"))]
     downloaded_update_path: Option<PathBuf>,
+    current_video_path: Option<String>,
+    #[cfg_attr(feature = "mock", allow(dead_code))]
+    pending_resume_seek: Option<f64>,
+    resume_positions: std::collections::HashMap<String, u32>,
+    last_resume_save_time: f64,
+    hud_last_active_time: f64,
+    last_pointer_pos: Option<egui::Pos2>,
 }
 
 impl FolioApp {
@@ -287,6 +301,59 @@ impl FolioApp {
             .storage
             .and_then(|s| eframe::get_value::<bool>(s, SIDEBAR_OPEN_KEY))
             .unwrap_or(true);
+        let theme_mode = cc
+            .storage
+            .and_then(|s| eframe::get_value::<String>(s, THEME_MODE_KEY))
+            .map(|slug| {
+                if slug == "system" {
+                    ThemeMode::FollowSystem
+                } else {
+                    ThemeId::ALL
+                        .into_iter()
+                        .find(|id| id.slug() == slug)
+                        .map(ThemeMode::Fixed)
+                        .unwrap_or_default()
+                }
+            })
+            .unwrap_or_default();
+        let mut video_player = video_player;
+        let mut music_player = music_player;
+        let mut settings = SettingsState::default();
+        if let Some(sub_pos) = cc
+            .storage
+            .and_then(|s| eframe::get_value::<i32>(s, SUBTITLE_POS_KEY))
+        {
+            video_player.subtitle_pos = sub_pos.clamp(0, 100);
+        }
+        if let Some(vol) = cc
+            .storage
+            .and_then(|s| eframe::get_value::<f32>(s, VIDEO_VOLUME_KEY))
+        {
+            video_player.volume = vol.clamp(0.0, 1.0);
+        }
+        if let Some(vol) = cc
+            .storage
+            .and_then(|s| eframe::get_value::<f32>(s, MUSIC_VOLUME_KEY))
+        {
+            music_player.volume = vol.clamp(0.0, 1.0);
+        }
+        if let Some(muted) = cc
+            .storage
+            .and_then(|s| eframe::get_value::<bool>(s, MUTED_KEY))
+        {
+            video_player.muted = muted;
+        }
+        if let Some(dl_art) = cc
+            .storage
+            .and_then(|s| eframe::get_value::<bool>(s, DOWNLOAD_ARTWORK_KEY))
+        {
+            settings.download_artwork = dl_art;
+        }
+        let resume_positions: std::collections::HashMap<String, u32> = cc
+            .storage
+            .and_then(|s| eframe::get_value::<String>(s, RESUME_POSITIONS_KEY))
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default();
 
         // Defer libmpv initialization until playback starts (unless a media file was passed on CLI)
         #[cfg(not(feature = "mock"))]
@@ -322,7 +389,7 @@ impl FolioApp {
         let active_screen = Screen::Home;
 
         Self {
-            theme_mode: ThemeMode::default(),
+            theme_mode,
             sidebar_open,
             active_screen,
             detail: None,
@@ -338,7 +405,7 @@ impl FolioApp {
             new_playlist_name: String::new(),
             playlist_note: None,
             search_query: String::new(),
-            settings: SettingsState::default(),
+            settings,
             last_applied_theme: None,
             saved_window_size: None,
             #[cfg(target_os = "macos")]
@@ -365,6 +432,12 @@ impl FolioApp {
             pending_update: None,
             #[cfg(not(feature = "mock"))]
             downloaded_update_path: None,
+            current_video_path: None,
+            pending_resume_seek: None,
+            resume_positions,
+            last_resume_save_time: 0.0,
+            hud_last_active_time: 0.0,
+            last_pointer_pos: None,
         }
     }
 
@@ -520,6 +593,30 @@ impl FolioApp {
                     }
                 }
             }
+            if i.key_pressed(Key::ArrowUp) || i.key_pressed(Key::ArrowDown) {
+                let delta = if i.key_pressed(Key::ArrowUp) {
+                    0.05
+                } else {
+                    -0.05
+                };
+                if self.active_screen == Screen::VideoPlayer {
+                    self.video_player.volume = (self.video_player.volume + delta).clamp(0.0, 1.0);
+                    if self.video_player.volume > 0.0 {
+                        self.video_player.muted = false;
+                    }
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(player) = &self.mpv {
+                        player.set_volume(f64::from(self.video_player.volume));
+                        player.set_muted(self.video_player.muted);
+                    }
+                } else {
+                    self.music_player.volume = (self.music_player.volume + delta).clamp(0.0, 1.0);
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(audio) = &self.audio_mpv {
+                        audio.set_volume(f64::from(self.music_player.volume));
+                    }
+                }
+            }
             if i.key_pressed(Key::M) {
                 self.video_player.muted = !self.video_player.muted;
                 #[cfg(not(feature = "mock"))]
@@ -539,6 +636,9 @@ impl FolioApp {
         if self.mpv.is_none() && self.mpv_error.is_none() {
             match crate::player::mpv_gl::MpvGlPlayer::new(ctx.clone()) {
                 Ok(p) => {
+                    p.set_sub_pos(self.video_player.subtitle_pos);
+                    p.set_volume(f64::from(self.video_player.volume));
+                    p.set_muted(self.video_player.muted);
                     crate::win_log::log("MpvGlPlayer initialized");
                     self.mpv = Some(p);
                 }
@@ -556,6 +656,7 @@ impl FolioApp {
         if self.audio_mpv.is_none() {
             match crate::player::mpv_gl::MpvAudioPlayer::new() {
                 Ok(a) => {
+                    a.set_volume(f64::from(self.music_player.volume));
                     crate::win_log::log("MpvAudioPlayer initialized");
                     self.audio_mpv = Some(a);
                 }
@@ -565,6 +666,54 @@ impl FolioApp {
             }
         }
         self.audio_mpv.as_ref()
+    }
+
+    fn save_current_video_resume(&mut self) {
+        let Some(path) = self.current_video_path.clone() else {
+            return;
+        };
+        let pos = self.video_player.position_secs;
+        let dur = self.video_player.duration_secs;
+        #[cfg(not(feature = "mock"))]
+        let progress = if dur > 0 {
+            Some((pos as f32 / dur as f32).clamp(0.0, 1.0))
+        } else {
+            None
+        };
+        if dur > 0 && pos as f32 / dur as f32 >= 0.97 {
+            self.resume_positions.remove(&path);
+            #[cfg(not(feature = "mock"))]
+            if let Some(db) = &self.db {
+                let _ = db.set_progress(&path, None);
+            }
+        } else if pos >= 5 {
+            self.resume_positions.insert(path.clone(), pos);
+            #[cfg(not(feature = "mock"))]
+            if let Some(db) = &self.db {
+                let _ = db.set_progress(&path, progress);
+            }
+        }
+    }
+
+    fn queue_resume_for_video(&mut self, path: &str, fallback_secs: u32) {
+        self.current_video_path = Some(path.to_owned());
+        let saved = self
+            .resume_positions
+            .get(path)
+            .copied()
+            .unwrap_or(fallback_secs);
+        if saved >= 5 {
+            self.video_player.position_secs = saved;
+            self.pending_resume_seek = Some(f64::from(saved));
+            self.video_player.last_action_note = Some(format!(
+                "Resumed from {} — click ↺ Restart to start over.",
+                crate::model::format_duration_secs(saved)
+            ));
+        } else {
+            self.video_player.position_secs = 0;
+            self.pending_resume_seek = None;
+            self.video_player.last_action_note = None;
+        }
     }
 
     fn process_actions(&mut self, ctx: &egui::Context, actions: Vec<UiAction>) {
@@ -611,15 +760,19 @@ impl FolioApp {
                 }
                 UiAction::PlayFilm(id) => {
                     if let Some(film) = self.library.films.iter().find(|f| f.id == id).cloned() {
+                        self.save_current_video_resume();
                         self.video_player.title = film.title.clone();
                         self.video_player.subtitle =
                             format!("{} • {} • {}", film.director, film.year, film.resolution);
                         self.video_player.duration_secs = u32::from(film.duration_mins) * 60;
-                        self.video_player.position_secs = film
+                        let fallback = film
                             .progress
                             .map(|p| (p * self.video_player.duration_secs as f32) as u32)
                             .unwrap_or(0);
+                        self.queue_resume_for_video(&film.file_path, fallback);
                         self.video_player.playing = true;
+                        self.video_player.show_controls = true;
+                        self.hud_last_active_time = ctx.input(|i| i.time);
                         self.active_screen = Screen::VideoPlayer;
                         self.detail = None;
                         #[cfg(not(feature = "mock"))]
@@ -649,6 +802,7 @@ impl FolioApp {
                             })
                         });
                     if let Some((show_title, show_genre, ep)) = found {
+                        self.save_current_video_resume();
                         self.video_player.title = format!(
                             "{show_title} — S{:02}E{:02} {}",
                             ep.season_num, ep.episode_num, ep.title
@@ -656,8 +810,10 @@ impl FolioApp {
                         self.video_player.subtitle =
                             format!("{show_genre} • {} min", ep.duration_mins);
                         self.video_player.duration_secs = u32::from(ep.duration_mins) * 60;
-                        self.video_player.position_secs = 0;
+                        self.queue_resume_for_video(&ep.file_path, 0);
                         self.video_player.playing = true;
+                        self.video_player.show_controls = true;
+                        self.hud_last_active_time = ctx.input(|i| i.time);
                         self.active_screen = Screen::VideoPlayer;
                         self.detail = None;
                         #[cfg(not(feature = "mock"))]
@@ -765,6 +921,8 @@ impl FolioApp {
                         self.music_player.playing = true;
                         self.active_screen = Screen::MusicPlayer;
                     } else {
+                        self.save_current_video_resume();
+                        self.queue_resume_for_video(&path_str, 0);
                         #[cfg(not(feature = "mock"))]
                         if let Some(player) = self.ensure_mpv(ctx) {
                             let _ = player.load_file(&path_str);
@@ -774,6 +932,8 @@ impl FolioApp {
                             .map(|n| n.to_string_lossy().into_owned())
                             .unwrap_or_else(|| "Video".to_owned());
                         self.video_player.playing = true;
+                        self.video_player.show_controls = true;
+                        self.hud_last_active_time = ctx.input(|i| i.time);
                         self.active_screen = Screen::VideoPlayer;
                     }
                     let _ = &path_str;
@@ -846,6 +1006,25 @@ impl FolioApp {
                     if let Some(player) = &self.mpv {
                         player.set_sub_pos(self.video_player.subtitle_pos);
                     }
+                }
+                UiAction::RestartVideo => {
+                    self.video_player.position_secs = 0;
+                    self.video_player.playing = true;
+                    self.pending_resume_seek = None;
+                    if let Some(path) = self.current_video_path.clone() {
+                        self.resume_positions.remove(&path);
+                        #[cfg(not(feature = "mock"))]
+                        if let Some(db) = &self.db {
+                            let _ = db.set_progress(&path, None);
+                        }
+                    }
+                    #[cfg(not(feature = "mock"))]
+                    if let Some(player) = &self.mpv {
+                        player.seek_absolute(0.0);
+                        player.set_paused(false);
+                    }
+                    self.video_player.last_action_note =
+                        Some("Restarted from the beginning.".to_owned());
                 }
                 UiAction::ScanNow => {
                     self.start_library_scan(ctx);
@@ -1134,7 +1313,25 @@ impl FolioApp {
 
 impl eframe::App for FolioApp {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        self.save_current_video_resume();
         eframe::set_value(storage, SIDEBAR_OPEN_KEY, &self.sidebar_open);
+        let theme_slug = match self.theme_mode {
+            ThemeMode::FollowSystem => "system".to_owned(),
+            ThemeMode::Fixed(id) => id.slug().to_owned(),
+        };
+        eframe::set_value(storage, THEME_MODE_KEY, &theme_slug);
+        eframe::set_value(storage, SUBTITLE_POS_KEY, &self.video_player.subtitle_pos);
+        eframe::set_value(storage, VIDEO_VOLUME_KEY, &self.video_player.volume);
+        eframe::set_value(storage, MUSIC_VOLUME_KEY, &self.music_player.volume);
+        eframe::set_value(storage, MUTED_KEY, &self.video_player.muted);
+        eframe::set_value(
+            storage,
+            DOWNLOAD_ARTWORK_KEY,
+            &self.settings.download_artwork,
+        );
+        if let Ok(json) = serde_json::to_string(&self.resume_positions) {
+            eframe::set_value(storage, RESUME_POSITIONS_KEY, &json);
+        }
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
@@ -1169,14 +1366,20 @@ impl eframe::App for FolioApp {
                         self.music_player.playing = true;
                         self.active_screen = Screen::MusicPlayer;
                     }
-                } else if let Some(player) = self.ensure_mpv(ctx) {
-                    let _ = player.load_file(&path_str);
-                    self.video_player.title = path
-                        .file_name()
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_else(|| "Video".to_owned());
-                    self.video_player.playing = true;
-                    self.active_screen = Screen::VideoPlayer;
+                } else {
+                    self.save_current_video_resume();
+                    self.queue_resume_for_video(&path_str, 0);
+                    if let Some(player) = self.ensure_mpv(ctx) {
+                        let _ = player.load_file(&path_str);
+                        self.video_player.title = path
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| "Video".to_owned());
+                        self.video_player.playing = true;
+                        self.video_player.show_controls = true;
+                        self.hud_last_active_time = ctx.input(|i| i.time);
+                        self.active_screen = Screen::VideoPlayer;
+                    }
                 }
             }
         }
@@ -1188,6 +1391,44 @@ impl eframe::App for FolioApp {
         {
             let (pos, _) = audio.position_and_duration();
             self.music_player.position_secs = pos.round() as u32;
+        }
+
+        // Video player: apply pending resume seek, periodically persist resume position, and auto-hide HUD
+        if self.active_screen == Screen::VideoPlayer {
+            let now = ctx.input(|i| i.time);
+            #[cfg(not(feature = "mock"))]
+            if let Some(target_secs) = self.pending_resume_seek
+                && let Some(player) = &self.mpv
+            {
+                let (_, dur) = player.position_and_duration();
+                if dur > 0.0 {
+                    if target_secs < dur * 0.97 {
+                        player.seek_absolute(target_secs);
+                    }
+                    self.pending_resume_seek = None;
+                }
+            }
+            if self.video_player.playing && now - self.last_resume_save_time >= 2.0 {
+                self.save_current_video_resume();
+                self.last_resume_save_time = now;
+            }
+            let pointer_pos = ctx.input(|i| i.pointer.hover_pos());
+            let interacted =
+                ctx.input(|i| i.pointer.any_click() || i.smooth_scroll_delta.length_sq() > 0.25);
+            let moved = pointer_pos != self.last_pointer_pos && pointer_pos.is_some();
+            if moved || interacted {
+                self.last_pointer_pos = pointer_pos;
+                self.hud_last_active_time = now;
+                self.video_player.show_controls = true;
+            } else if self.video_player.playing
+                && self.video_player.show_controls
+                && !ctx.memory(|m| m.any_popup_open())
+                && now - self.hud_last_active_time > 2.5
+            {
+                self.video_player.show_controls = false;
+            } else if self.video_player.playing && self.video_player.show_controls {
+                ctx.request_repaint_after(std::time::Duration::from_millis(250));
+            }
         }
 
         #[cfg(not(feature = "mock"))]

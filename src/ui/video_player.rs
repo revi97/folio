@@ -107,6 +107,33 @@ pub fn render_video_player(
         }
     }
 
+    // Stage interaction: double-click toggles fullscreen, single-click toggles play/pause, scroll adjusts volume
+    let stage_resp = ui.interact(available, ui.id().with("vp_stage"), egui::Sense::click());
+    if stage_resp.double_clicked() {
+        let is_fs = ui.ctx().input(|i| i.viewport().fullscreen.unwrap_or(false));
+        ui.ctx()
+            .send_viewport_cmd(egui::ViewportCommand::Fullscreen(!is_fs));
+    } else if stage_resp.clicked() {
+        vp.playing = !vp.playing;
+        #[cfg(not(feature = "mock"))]
+        if let Some(player) = mpv {
+            player.set_paused(!vp.playing);
+        }
+    }
+    let scroll_y = ui.ctx().input(|i| i.smooth_scroll_delta.y);
+    if scroll_y.abs() > 0.5 && !ui.ctx().memory(|m| m.any_popup_open()) {
+        let delta = if scroll_y > 0.0 { 0.05 } else { -0.05 };
+        vp.volume = (vp.volume + delta).clamp(0.0, 1.0);
+        if vp.volume > 0.0 {
+            vp.muted = false;
+        }
+        #[cfg(not(feature = "mock"))]
+        if let Some(player) = mpv {
+            player.set_volume(f64::from(vp.volume));
+            player.set_muted(vp.muted);
+        }
+    }
+
     let hud_bg = Color32::from_rgba_unmultiplied(15, 16, 20, 210);
     let hud_border = Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 28));
     let ghost_fill = Color32::from_rgba_unmultiplied(255, 255, 255, 18);
@@ -169,6 +196,21 @@ pub fn render_video_player(
                         {
                             vp.show_controls = !vp.show_controls;
                         }
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new("↺ Restart")
+                                        .font(typography::body(12.0))
+                                        .color(Color32::WHITE),
+                                )
+                                .fill(ghost_fill)
+                                .stroke(Stroke::NONE)
+                                .corner_radius(CornerRadius::same(6)),
+                            )
+                            .clicked()
+                        {
+                            actions.push(UiAction::RestartVideo);
+                        }
                         if vp.pip {
                             ui.label(
                                 RichText::new("PiP")
@@ -182,6 +224,9 @@ pub fn render_video_player(
     });
 
     if !vp.show_controls {
+        if vp.playing {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::None);
+        }
         return;
     }
 
@@ -323,6 +368,49 @@ pub fn render_video_player(
                             #[cfg(not(feature = "mock"))]
                             if let Some(player) = mpv {
                                 player.seek_absolute(f64::from(vp.position_secs));
+                            }
+                        }
+
+                        ui.add_space(6.0);
+                        let mute_label = if vp.muted || vp.volume <= 0.001 {
+                            "Mute"
+                        } else {
+                            "Vol"
+                        };
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new(mute_label)
+                                        .font(typography::body(11.5))
+                                        .color(if vp.muted { t.accent } else { Color32::WHITE }),
+                                )
+                                .fill(ghost_fill)
+                                .stroke(Stroke::NONE)
+                                .corner_radius(CornerRadius::same(6))
+                                .min_size(egui::vec2(40.0, 28.0)),
+                            )
+                            .clicked()
+                        {
+                            vp.muted = !vp.muted;
+                            #[cfg(not(feature = "mock"))]
+                            if let Some(player) = mpv {
+                                player.set_muted(vp.muted);
+                            }
+                        }
+                        if ui
+                            .add_sized(
+                                egui::vec2(72.0, 20.0),
+                                egui::Slider::new(&mut vp.volume, 0.0..=1.0).show_value(false),
+                            )
+                            .changed()
+                        {
+                            if vp.volume > 0.0 {
+                                vp.muted = false;
+                            }
+                            #[cfg(not(feature = "mock"))]
+                            if let Some(player) = mpv {
+                                player.set_volume(f64::from(vp.volume));
+                                player.set_muted(vp.muted);
                             }
                         }
 

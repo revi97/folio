@@ -15,6 +15,16 @@
 - [x] Phase 4: stress test (`docs/STRESS_REPORT.md`)
 - [x] Phase 5: release builds (macOS arm64 DMG tested locally; Intel macOS & Windows CI workflow ready in `.github/workflows/release.yml`)
 
+## UX Improvement Roadmap
+- [x] **Persist user settings across restarts** (`theme_mode`, `subtitle_pos`, `video_volume`, `music_volume`, `muted`, `download_artwork`, `sidebar_open`) — *shipping in v0.1.13*
+- [x] **Real `libmpv` volume slider + `Up`/`Down` keys + mouse-wheel volume** (Video Player, Music Player, Mini Window) — *shipping in v0.1.13*
+- [x] **Auto-hide Video Player HUD on idle mouse (~2.5s) + double-click fullscreen + single-click play/pause** — *shipping in v0.1.13*
+- [x] **Playable playlist items** (`Play` button per item + `Play First` in playlist detail) — *shipping in v0.1.13*
+- [x] **Resume & Restart from last played for any video** (saves position for library and standalone files; auto-resumes with `Restart` button to jump to `0:00`) — *shipping in v0.1.13*
+- [ ] Subtitle delay (`Z` / `X`, ±100ms) and font scale (`sub-scale`)
+- [ ] Brief on-screen OSD toast confirmations for keyboard shortcut changes
+- [ ] Auto-play next episode / track when current item ends & OS media file associations (`Open With → Folio`)
+
 ## Decisions
 | Date | Decision | Reason |
 |---|---|---|
@@ -76,4 +86,5 @@
 | 2026-12-30 | Release v0.1.9: Changed default `libmpv` `sub-pos` from `75` to `95` (bottom), added live Subtitle Position slider + **Up (`R`) / Down (`T`) / Reset** controls in Video Player `...` menu, `Subtitle` menus (macOS & Windows), keyboard shortcuts (`R`/`T`), and Settings → Commands & Shortcuts; bumped to `0.1.9` | Published `v0.1.9` (macOS arm64, Windows x86_64, Linux x86_64) |
 | 2026-12-30 | Release v0.1.10: Added opt-in GitHub Releases updater (`src/updater/mod.rs` with pure safe Rust SHA-256 verification, user approval before download/install, Settings → Updates card, Tools → Check for Updates...), and bumped version to `0.1.10` | Published `v0.1.10` |
 | 2026-12-30 | Release v0.1.11: Added `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]` in `src/main.rs` to stop Windows from opening a console window on launch (macOS `.app` and Linux `.desktop` `Terminal=false` already hide terminals); bumped to `0.1.11` | Published `v0.1.11` |
-| 2026-12-30 | Release v0.1.12: Fixed Windows updater `os error 740` (elevation required) using `powershell -WindowStyle Hidden -Command "Start-Process -FilePath '...' -Verb RunAs"` to trigger UAC, renamed error label to `Update error:`, and bumped to `0.1.12` | Pushed to GitHub (`main` + `v0.1.12`) |
+| 2026-12-30 | Release v0.1.12: Fixed Windows updater `os error 740` (elevation required) using `powershell -WindowStyle Hidden -Command "Start-Process -FilePath '...' -Verb RunAs"` to trigger UAC, renamed error label to `Update error:`, and bumped to `0.1.12` | Published `v0.1.12` |
+| 2026-12-30 | Release v0.1.13: Shipped high-impact UX batch — full settings persistence across restarts, real `libmpv` volume slider + `Up`/`Down`/scroll wheel, auto-hide Video HUD (2.5s) + double-click fullscreen + click play/pause, playable playlist items (`Play` / `Play First`), and Resume & `↺ Restart` from last played for any video | Verifying & pushing `v0.1.13` |

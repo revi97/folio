@@ -251,31 +251,50 @@ pub fn render_playlist_detail(
                     .color(t.text_muted),
             );
             ui.add_space(10.0);
-            if ui
-                .add(
-                    egui::Button::new(
-                        RichText::new("Export M3U")
-                            .font(typography::body(13.0))
-                            .color(t.text),
+            ui.horizontal(|ui| {
+                if let Some(first) = playlist.items.first()
+                    && ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new("▶ Play First")
+                                    .font(typography::body(13.0))
+                                    .color(t.on_accent),
+                            )
+                            .fill(t.accent)
+                            .corner_radius(CornerRadius::same(8)),
+                        )
+                        .clicked()
+                {
+                    actions.push(UiAction::OpenMediaFile(std::path::PathBuf::from(
+                        &first.subtitle,
+                    )));
+                }
+                if ui
+                    .add(
+                        egui::Button::new(
+                            RichText::new("Export M3U")
+                                .font(typography::body(13.0))
+                                .color(t.text),
+                        )
+                        .fill(t.card)
+                        .stroke(Stroke::new(1.0_f32, t.rule))
+                        .corner_radius(CornerRadius::same(8)),
                     )
-                    .fill(t.card)
-                    .stroke(Stroke::new(1.0_f32, t.rule))
-                    .corner_radius(CornerRadius::same(8)),
-                )
-                .clicked()
-                && let Some(path) = rfd::FileDialog::new()
-                    .set_file_name(format!("{}.m3u", playlist.name))
-                    .save_file()
-            {
-                match std::fs::write(&path, format_m3u(playlist)) {
-                    Ok(()) => {
-                        *status_note = Some(format!("Exported '{}'.", path.display()));
-                    }
-                    Err(e) => {
-                        *status_note = Some(format!("Export failed: {e}"));
+                    .clicked()
+                    && let Some(path) = rfd::FileDialog::new()
+                        .set_file_name(format!("{}.m3u", playlist.name))
+                        .save_file()
+                {
+                    match std::fs::write(&path, format_m3u(playlist)) {
+                        Ok(()) => {
+                            *status_note = Some(format!("Exported '{}'.", path.display()));
+                        }
+                        Err(e) => {
+                            *status_note = Some(format!("Export failed: {e}"));
+                        }
                     }
                 }
-            }
+            });
         });
     });
 
@@ -310,6 +329,22 @@ pub fn render_playlist_detail(
                         );
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new("▶ Play")
+                                        .font(typography::body(12.0))
+                                        .color(t.on_accent),
+                                )
+                                .fill(t.accent)
+                                .corner_radius(CornerRadius::same(6)),
+                            )
+                            .clicked()
+                        {
+                            actions.push(UiAction::OpenMediaFile(std::path::PathBuf::from(
+                                &item.subtitle,
+                            )));
+                        }
                         if idx + 1 < len && ui.small_button("↓").clicked() {
                             swap_indices = Some((idx, idx + 1));
                         }
